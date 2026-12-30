@@ -7,6 +7,7 @@ import { VehicleSystem } from './game/VehicleSystem.js';
 import { Minimap } from './game/Minimap.js';
 import { Map3DController } from './game/Map3DController.js';
 import { TouchControls } from './game/TouchControls.js';
+import { FootTrials } from './game/FootTrials.js';
 
 const touchDevice = window.matchMedia('(any-pointer: coarse)').matches;
 document.documentElement.classList.toggle('touch-device', touchDevice);
@@ -125,6 +126,7 @@ async function init() {
     };
     const toggleDriving = () => {
       if (menuOpen || mapOpen) return;
+      if (trials.target) { showToast('Carrera a pie · Puedes abandonarla desde el menú'); return; }
       if (vehicles.driving) {
         if (!vehicles.leave(player)) {
           showToast(Math.abs(vehicles.speed) > 1.5 ? 'Frena antes de bajar' : 'Busca un sitio con espacio para bajar');
@@ -191,6 +193,7 @@ async function init() {
     };
 
     const teleportTo = (x, z, label, yaw = null) => {
+      trials.stop();
       vehicles.driving = false;
       vehicles.speed = 0;
       player.teleport(x, z, yaw);
@@ -440,6 +443,17 @@ async function init() {
         desc: 'Cinc pistes blaves amb vidres, xarxes i il·luminació' }
     );
     map3d.setPois(pois);
+    const trials = new FootTrials(engine.scene, terrain, pois, showToast);
+    document.querySelector('#trial-start').addEventListener('click', () => {
+      teleportTo(8.5, 7, 'Plaça de la Vila', 0.96);
+      trials.start();
+      showToast('¡Salida! Sigue la baliza turquesa');
+    });
+    document.querySelector('#trial-cancel').addEventListener('click', () => {
+      trials.stop();
+      enterGame();
+      showToast('Carrera abandonada');
+    });
 
     // Populate bottom-right collapsible Destinos drawer
     for (const poi of pois.slice(0, 14)) {
@@ -581,11 +595,13 @@ async function init() {
 
     // Main loop
     let lastTime = performance.now();
+    document.addEventListener('visibilitychange', () => { lastTime = performance.now(); });
     let hudTimer = 0;
 
     function animate(now) {
       requestAnimationFrame(animate);
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      const elapsed = (now - lastTime) / 1000;
+      const dt = Math.min(0.05, elapsed);
       lastTime = now;
 
       if (!mapOpen && !menuOpen) vehicles.updateTraffic(dt, player);
@@ -601,6 +617,7 @@ async function init() {
         }
         engine.updateFocusCenter(player.position.x, player.position.z, player.position.y);
       }
+      if (!menuOpen && !mapOpen && !document.hidden) trials.update(elapsed, player.position);
       engine.render();
 
       hudTimer += dt;
@@ -621,7 +638,7 @@ async function init() {
         ui.hudSpeed.textContent = `${(player.currentSpeed * 3.6).toFixed(1)} km/h`;
         ui.hudHeading.textContent = headingLabel(deg);
 
-        minimap.renderMinimap(px, pz, deg);
+        minimap.renderMinimap(px, pz, deg, trials.target);
       }
     }
 

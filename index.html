@@ -32,7 +32,7 @@
       <!-- Start / Pause overlay -->
       <div id="menu-overlay" class="overlay hidden">
         <div class="menu-card">
-          <div class="eyebrow">EXPLORACIÓN LIBRE 1:1</div>
+          <div class="eyebrow">MONTMELÓ A ESCALA 1:1</div>
           <h2>MONTMELÓ<span>3D</span></h2>
           <p class="menu-desc">
             Recorre el pueblo a escala real (1 unidad = 1 metro) con relieve topográfico real y mapa 3D interactivo.
@@ -51,12 +51,20 @@
             <button id="btn-play" class="btn-primary">Entrar a Montmeló</button>
             <button id="btn-open-map-menu" class="btn-secondary">Abrir Mapa 3D</button>
           </div>
+          <section class="trial-menu">
+            <label for="trial-course">Contrarreloj a pie</label>
+            <span id="trial-record"></span>
+            <select id="trial-course"></select>
+            <button id="trial-start" class="btn-secondary">Correr desde la Vila</button>
+            <button id="trial-cancel" class="btn-secondary" hidden>Abandonar carrera</button>
+          </section>
           <p class="touch-instructions">Mueve el joystick izquierdo para caminar y desliza sobre el escenario para mirar. Toca Coche para conducir con el joystick. Freno detiene el coche y Bajar te devuelve a pie.</p>
         </div>
       </div>
 
       <!-- Minimalist AAA In-Game HUD -->
       <div id="hud" class="hidden">
+        <div id="trial-panel" hidden><strong id="trial-status"></strong><span id="trial-detail"></span></div>
         <!-- Top-center minimalist compass -->
         <div class="compass-bar">
           <span class="compass-tick"></span>

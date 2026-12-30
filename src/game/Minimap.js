@@ -183,7 +183,7 @@ export class Minimap {
   /**
    * Renders the sleek wide GTA-style north-up radar centered on the player.
    */
-  renderMinimap(playerX, playerZ, compassDeg) {
+  renderMinimap(playerX, playerZ, compassDeg, target) {
     const ctx = this.miniCtx;
     const W = this.miniCanvas.width;
     const H = this.miniCanvas.height;
@@ -244,6 +244,18 @@ export class Minimap {
       ctx.beginPath();
       ctx.arc(W * 0.5 + dx, H * 0.5 + dz, 3.0, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    if (target) {
+      const dx = (target.x - playerX) * pxPerMeter;
+      const dz = (target.z - playerZ) * pxPerMeter;
+      const scale = Math.min(1, (W / 2 - 14) / Math.max(1, Math.abs(dx)), (H / 2 - 14) / Math.max(1, Math.abs(dz)));
+      ctx.save();
+      ctx.translate(W / 2 + dx * scale, H / 2 + dz * scale);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#55ffe0';
+      ctx.fillRect(-5, -5, 10, 10);
+      ctx.restore();
     }
 
     // Player view cone & directional GTA arrow

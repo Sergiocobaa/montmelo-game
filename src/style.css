@@ -1168,3 +1168,12 @@ body,
   .map3d-brand { width: auto; }
   .map3d-sidebar { max-width: 340px; max-height: 30dvh; }
 }
+.trial-menu { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; margin-top: 16px; text-align: left; }
+.trial-menu label { font-weight: 700; }
+#trial-record { color: #a4d8cf; font-size: 12px; }
+.trial-menu select { min-width: 0; padding: 8px; border: 1px solid #536466; border-radius: 8px; background: #19272a; color: white; }
+#trial-cancel { grid-column: 1 / -1; }
+#trial-panel { position: absolute; top: max(52px, env(safe-area-inset-top)); left: 10px; padding: 8px 12px; border-left: 3px solid #55ffe0; border-radius: 5px; background: #101d24ed; color: white; font-size: 13px; }
+#trial-detail { display: block; color: #94f5df; font-variant-numeric: tabular-nums; }
+#trial-panel[hidden], #trial-cancel[hidden] { display: none; }
+.menu-card { max-height: 94dvh; overflow-y: auto; }
