@@ -6,18 +6,18 @@ export const POOLS = [
 ];
 
 export const PADEL_COURTS = [
-  [177.99, 426.38], [189.94, 424.28], [200.72, 420.04],
-  [211.59, 418.12], [223.05, 416.02],
+  [171.99, 420.38], [183.94, 418.28], [194.72, 414.04],
+  [205.59, 412.12], [217.05, 410.02],
 ];
 
 export const POOL_TERRACE_Y = -8.15;
-export const COURT_TERRACE_Y = -9.1;
+export const COURT_TERRACE_Y = -10.8;
 export const POOL_ANGLE = Math.atan2(0.566, 0.824);
 export const COURT_ANGLE = Math.atan2(0.18, 0.984);
 export const FACILITY_BOUNDARY = [
   [142.13, 402.05], [127.82, 321.47], [141.91, 309.67],
-  [165.6, 300.64], [248.11, 351.74], [237.12, 406.68],
-  [218.59, 427.44], [192.39, 436.32], [172.71, 438.1], [158.0, 414.4],
+  [165.6, 300.64], [248.11, 351.74], [236.0, 400.0],
+  [224.0, 423.0], [214.0, 433.0], [191.0, 441.0], [168.0, 445.0], [151.0, 415.0],
 ];
 
 export function poolTerraceWeight(x, z) {
@@ -29,10 +29,37 @@ export function poolTerraceWeight(x, z) {
 }
 
 export function courtTerraceWeight(x, z) {
-  const dx = x - 177.99;
-  const dz = z - 426.38;
+  const dx = x - PADEL_COURTS[0][0];
+  const dz = z - PADEL_COURTS[0][1];
   return terraceWeight(dx * 0.984 - dz * 0.18, dx * 0.18 + dz * 0.984,
-    -6.2, 51.8, -10.6, 10.6, 2.5);
+    -6.2, 51.8, -10.6, 10.6, 3.5);
+}
+
+// Approximate road profile, descending from the roundabout towards the sports facilities.
+export function roadProfile(x, z) {
+  const points = [[145, 456, -7.1], [158.59, 455.83, -7.35], [196.17, 448.04, -8.25],
+    [221.87, 433.77, -9.05], [231.47, 427.31, -9.35], [248.44, 409.42, -9.7],
+    [271.19, 362.21, -9.4]];
+  let nearest = Infinity;
+  let height = 0;
+  for (let i = 1; i < points.length; i++) {
+    const [ax, az, ay] = points[i - 1];
+    const [bx, bz, by] = points[i];
+    const dx = bx - ax, dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    const distance = Math.hypot(x - ax - t * dx, z - az - t * dz);
+    if (distance < nearest) {
+      nearest = distance;
+      height = ay + (by - ay) * t;
+    }
+  }
+  const roundaboutDistance = Math.hypot(x - 145, z - 456);
+  if (roundaboutDistance < nearest) {
+    nearest = roundaboutDistance;
+    height = -7.1;
+  }
+  const t = Math.max(0, Math.min(1, (10 - nearest) / 4));
+  return { height, weight: t * t * (3 - 2 * t) };
 }
 
 function terraceWeight(u, v, u0, u1, v0, v1, blend) {

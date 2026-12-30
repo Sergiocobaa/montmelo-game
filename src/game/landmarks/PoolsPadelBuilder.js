@@ -34,6 +34,7 @@ export class PoolsPadelBuilder {
 
   build() {
     this.buildGroundAndBoundary();
+    this.buildSeparationFence();
     for (const pool of POOLS) this.buildPool(pool);
     PADEL_COURTS.forEach(([x, z], index) => this.buildCourt(x, z, index));
     this.buildBuildings();
@@ -114,11 +115,11 @@ export class PoolsPadelBuilder {
     const m = this.materials;
     // Small draped lawn triangles follow both terraces and the slope between them.
     const verts = [];
-    for (let x = 128; x < 249; x += 2) {
-      for (let z = 300; z < 440; z += 2) {
-        if (!insideFacility(x + 1, z + 1)) continue;
-        for (const [dx, dz] of [[0, 0], [0, 2], [2, 0], [2, 0], [0, 2], [2, 2]]) {
-          verts.push(x + dx, this.terrain.getHeightAt(x + dx, z + dz) + 0.035, z + dz);
+    for (let x = 128; x < 249; x += 1) {
+      for (let z = 300; z < 445; z += 1) {
+        if (!insideFacility(x + 0.5, z + 0.5)) continue;
+        for (const [dx, dz] of [[0, 0], [0, 1], [1, 0], [1, 0], [0, 1], [1, 1]]) {
+          verts.push(x + dx, this.terrain.getHeightAt(x + dx, z + dz) + 0.06, z + dz);
         }
       }
     }
@@ -141,6 +142,27 @@ export class PoolsPadelBuilder {
         this.box(f, m.mesh, 0, 1.15, 0, length / count, 2.1, 0.025);
         this.box(f, m.fence, -length / count / 2, 1.2, 0, 0.07, 2.4, 0.07);
         this.collider(`piscines-fence-${edge}-${i}`, f, 0, 0, length / count, 0.12);
+      }
+    }
+  }
+
+  buildSeparationFence() {
+    // The opening meets the pedestrian path between the pool lawn and the courts.
+    const points = [[145.6, 407], [160, 405.6], [164, 404.9], [168, 404.1], [238.2, 392.6]];
+    for (let edge = 0; edge < points.length - 1; edge++) {
+      if (edge === 2) continue;
+      const [ax, az] = points[edge];
+      const [bx, bz] = points[edge + 1];
+      const length = Math.hypot(bx - ax, bz - az);
+      const count = Math.ceil(length / 2.2);
+      for (let i = 0; i < count; i++) {
+        const t = (i + 0.5) / count;
+        const x = ax + (bx - ax) * t;
+        const z = az + (bz - az) * t;
+        const frame = this.frame(x, this.terrain.getHeightAt(x, z), z, Math.atan2(-(bz - az), bx - ax));
+        this.box(frame, this.materials.mesh, 0, 1.1, 0, length / count, 2.1, 0.025);
+        this.box(frame, this.materials.fence, -length / count / 2, 1.15, 0, 0.07, 2.3, 0.07);
+        this.collider(`padel-separacion-${edge}-${i}`, frame, 0, 0, length / count, 0.12);
       }
     }
   }
@@ -263,7 +285,7 @@ export class PoolsPadelBuilder {
       for (let pz = -1.4; pz <= 1.4; pz += 0.22) this.box(gate, m.metal, offset, 1.1, pz, 0.12, 2, 0.035);
     }
     this.sign(gate, 'PISCINES MUNICIPALS', 0, 2.3, 1.91, 3.5, 0.38);
-    const courtSign = this.frame(230.5, COURT_TERRACE_Y, 405, COURT_ANGLE);
+    const courtSign = this.frame(228, this.terrain.getHeightAt(228, 407), 407, COURT_ANGLE);
     this.sign(courtSign, 'PÀDEL MONTMELÓ', 0, 2.2, 0, 4.4, 0.65);
     for (const px of [-2, 2]) this.bar(courtSign, m.metal, [px, 0, 0], [px, 2.5, 0]);
   }

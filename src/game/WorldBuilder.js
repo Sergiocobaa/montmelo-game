@@ -185,7 +185,7 @@ export class WorldBuilder {
       }
       if (this.terrain.torretaBounds) {
         const tb = this.terrain.torretaBounds;
-        patchBoxes.push({ aMinX: tb.minX, aMaxX: tb.maxX, aMinZ: tb.minZ, aMaxZ: tb.maxZ, step: 2.5 });
+        patchBoxes.push({ aMinX: tb.minX, aMaxX: tb.maxX, aMinZ: tb.minZ, aMaxZ: tb.maxZ, step: 1.25 });
       }
 
       const cw = w / segs;
