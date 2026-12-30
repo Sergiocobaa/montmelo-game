@@ -10,6 +10,8 @@ import { MonturiolStreetBuilder } from './landmarks/MonturiolStreetBuilder.js';
 import { PlacaGranBuilder } from './landmarks/PlacaGranBuilder.js';
 import { PlacaDeLaVilaBuilder } from './landmarks/PlacaDeLaVilaBuilder.js';
 import { TorretaFootballBuilder } from './landmarks/TorretaFootballBuilder.js';
+import { PoolsPadelBuilder } from './landmarks/PoolsPadelBuilder.js';
+import { insideFacility } from './landmarks/PoolsPadelLayout.js';
 
 /**
  * Builds the 1:1 real-scale 3D town of Montmeló draped over real DEM terrain elevation,
@@ -274,6 +276,7 @@ export class WorldBuilder {
     for (const area of this.data.greenAreas || []) {
       const pcx = area.p.reduce((s, q) => s + q[0], 0) / area.p.length;
       const pcz = area.p.reduce((s, q) => s + q[1], 0) / area.p.length;
+      if (insideFacility(pcx, pcz)) continue;
       // Skip generic park overlay at Plaça de la Quintana (-260, 99) where our bespoke elevated plaza stands
       if (Math.hypot(pcx - -260, pcz - 99) < 28) continue;
       // Skip giant un-subdivided OSM "La Llosa" green polygon (cuts through sunken Estació Jove courtyard & rainbow stair;
@@ -303,6 +306,7 @@ export class WorldBuilder {
       // Skip generic green football pitch overlay at Camp de Futbol (218, 290) rendered bespoke by TorretaFootballBuilder
       const scx = area.p.reduce((s, q) => s + q[0], 0) / area.p.length;
       const scz = area.p.reduce((s, q) => s + q[1], 0) / area.p.length;
+      if (insideFacility(scx, scz)) continue;
       if (Math.hypot(scx - 218.3, scz - 290.4) < 35) continue;
       const g = this._polygonDrapedGeo(area.p, 0.11);
       if (g) sportGeos.push(g);
@@ -344,6 +348,9 @@ export class WorldBuilder {
     const poolWaterGeos = [];
     const poolDeckGeos = [];
     for (const ring of this.data.pools || []) {
+      const cx = ring.reduce((sum, p) => sum + p[0], 0) / ring.length;
+      const cz = ring.reduce((sum, p) => sum + p[1], 0) / ring.length;
+      if (insideFacility(cx, cz)) continue;
       const avgY = this._ringAvgHeight(ring);
       const deck = this._polygonFlatAtY(ring, avgY + 0.1, 1.12);
       const water = this._polygonFlatAtY(ring, avgY + 0.15, 1.0);
@@ -661,6 +668,7 @@ export class WorldBuilder {
       if (/^7305401DG3070N_part[12567]$/.test(b.id)) continue;
       // Skip generic Catastro boxes for La Torreta octagonal gatehouse & ivy-draped football clubhouse rendered bespoke by TorretaFootballBuilder!
       if (b.id === '7601302DG3070S_part1' || b.id === '7601302DG3070S_part3' || b.id === '7601303DG3070S_part3') continue;
+      if (b.id === '7601303DG3070S_part1' || b.id === '7601303DG3070S_part2') continue;
       // Skip generic shop-style boxes of walled house lot across Carrer Saragossa (bespoke in MontserratStreetBuilder)
       if (b.id === '6903717DG3060S_part1' || b.id === '6903717DG3060S_part4') continue;
       // Skip East side Passatge Monturiol yard & stone/brick garage footprints rendered bespoke by MonturiolStreetBuilder!
@@ -1000,6 +1008,8 @@ export class WorldBuilder {
     // L) LA TORRETA, SALA POLIVALENT & CAMP DE FUTBOL MUNICIPAL (Gatehouse, Amphitheater, Faceted Hall, Pitch & Boulder Wall!)
     this.torretaFootball = new TorretaFootballBuilder(this.scene, this.terrain, this.collision);
     this.torretaFootball.build();
+    this.poolsPadel = new PoolsPadelBuilder(this.scene, this.terrain, this.collision);
+    this.poolsPadel.build();
   }
 
   _buildPlacaDeLaVilaProps(x, z) {
@@ -1319,6 +1329,7 @@ export class WorldBuilder {
   _buildTreesAndStreetlamps() {
     const treePositions = [];
     for (const [x, z] of this.data.trees || []) {
+      if (insideFacility(x, z)) continue;
       if (!this.collision.isInsideAnyBuilding(x, z, 1.5)) {
         treePositions.push([x, z, 1.0]);
       }
@@ -1468,6 +1479,7 @@ export class WorldBuilder {
       // Skip generic random park trees inside Plaça de la Quintana (-260, 99) where bespoke palms/topiaries live
       const acx = ring.reduce((s, q) => s + q[0], 0) / ring.length;
       const acz = ring.reduce((s, q) => s + q[1], 0) / ring.length;
+      if (insideFacility(acx, acz)) continue;
       if (Math.hypot(acx - -260, acz - 99) < 28) continue;
       if (area.kind === 'village_green') {
         const qv = (acx - -257.7) * 0.419 + (acz - 98.2) * 0.908;
@@ -2259,6 +2271,7 @@ export class WorldBuilder {
   }
 
   setNightGlow(factor) {
+    this.poolsPadel?.setNightGlow(factor);
     for (const mat of this.nightMaterials) {
       mat.emissiveIntensity = factor * 0.95;
     }
@@ -2298,6 +2311,7 @@ export class WorldBuilder {
   }
 
   update(time) {
+    this.poolsPadel?.update(time);
     const r = 0.18 + Math.sin(time * 1.8) * 0.04;
     for (const m of this.waterMeshes) {
       m.material.roughness = r;

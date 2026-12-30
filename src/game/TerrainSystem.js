@@ -1,3 +1,5 @@
+import { poolTerraceWeight, courtTerraceWeight, POOL_TERRACE_Y, COURT_TERRACE_Y } from './landmarks/PoolsPadelLayout.js';
+
 /**
  * Continuous 1:1 terrain elevation query engine backed by real Montmeló DEM data (AWS Terrarium z15).
  * Provides exact ground height Y (relative to Plaça de la Vila = 0m) and real altitude ASL.
@@ -43,7 +45,7 @@ export class TerrainSystem {
     // sitting level with Carrer Folch i Torres on the NW and held ~4.5m ABOVE Vial de Ronda (-9.4m)
     // by the massive cyclopaean boulder retaining wall (muro de escollera)!
     this.footballPadY = -4.85;
-    this.torretaBounds = { minX: 135, maxX: 312, minZ: 175, maxZ: 365 };
+    this.torretaBounds = { minX: 124, maxX: 312, minZ: 175, maxZ: 444 };
   }
 
   _raw(x, z) {
@@ -236,6 +238,11 @@ export class TerrainSystem {
 
     const fbw = this.footballPadWeight(x, z);
     if (fbw > 0) return this.footballPadY * fbw + raw * (1 - fbw);
+
+    const courtWeight = courtTerraceWeight(x, z);
+    if (courtWeight > 0) return COURT_TERRACE_Y * courtWeight + raw * (1 - courtWeight);
+    const poolWeight = poolTerraceWeight(x, z);
+    if (poolWeight > 0) return POOL_TERRACE_Y * poolWeight + raw * (1 - poolWeight);
 
     const uMin = -58;
     const uMax = 54;

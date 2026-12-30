@@ -1113,6 +1113,7 @@ body,
 .touch-device .poi-chips { overflow-y: auto; }
 .touch-device .toast { bottom: 185px; width: max-content; max-width: 85vw; text-align: center; }
 .touch-device .map3d-overlay { touch-action: none; }
+.touch-device .map3d-hints { display: none; }
 
 @media (max-width: 1024px) {
   .overlay {

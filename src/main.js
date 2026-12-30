@@ -400,6 +400,14 @@ async function init() {
     );
 
     // Feed POIs to 3D Map projected pins
+    pois.splice(2, 0,
+      { name: 'Piscines Municipals', category: 'landmark', x: 180.97, z: 362.07,
+        spawnX: 164, spawnZ: 375, spawnYaw: -0.85,
+        desc: 'Piscina gran, piscina de natació, zona infantil i jardins' },
+      { name: 'Pàdel Montmeló', category: 'landmark', x: 200.72, z: 420.04,
+        spawnX: 227, spawnZ: 401, spawnYaw: 2.8,
+        desc: 'Cinc pistes blaves amb vidres, xarxes i il·luminació' }
+    );
     map3d.setPois(pois);
 
     // Populate bottom-right collapsible Destinos drawer
