@@ -6,12 +6,13 @@ import * as THREE from 'three';
  * pointer-lock mouse look + drag fallback, sprint, true 1:1 stroll, jump, and smooth wall sliding.
  */
 export class PlayerController {
-  constructor(scene, camera, domElement, collisionSystem, terrainSystem = null) {
+  constructor(scene, camera, domElement, collisionSystem, terrainSystem = null, vehicles = null) {
     this.scene = scene;
     this.camera = camera;
     this.domElement = domElement;
     this.collision = collisionSystem;
     this.terrain = terrainSystem;
+    this.vehicles = vehicles;
 
     // Physical state (meters)
     this.position = new THREE.Vector3(0, 0, 0);
@@ -412,6 +413,13 @@ export class PlayerController {
     const nextX = this.position.x + this.velocity.x * dt;
     const nextZ = this.position.z + this.velocity.z * dt;
     const resolved = this.collision.resolveCircle(nextX, nextZ, this.radius);
+
+    if (this.vehicles?.blocksWalker(resolved.x, resolved.z, this.radius)) {
+      resolved.x = this.position.x;
+      resolved.z = this.position.z;
+      this.velocity.x = 0;
+      this.velocity.z = 0;
+    }
 
     // Measure actual speed after collision
     this.currentSpeed = Math.hypot(

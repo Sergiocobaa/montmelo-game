@@ -3,7 +3,7 @@ import { CollisionSystem } from './game/CollisionSystem.js';
 import { TerrainSystem } from './game/TerrainSystem.js';
 import { WorldBuilder } from './game/WorldBuilder.js';
 import { PlayerController } from './game/PlayerController.js';
-import { VehicleSystemStub } from './game/VehicleSystemStub.js';
+import { VehicleSystem } from './game/VehicleSystem.js';
 import { Minimap } from './game/Minimap.js';
 import { Map3DController } from './game/Map3DController.js';
 import { TouchControls } from './game/TouchControls.js';
@@ -91,27 +91,55 @@ async function init() {
     setProgress(0.12, 'Indexando relieve topográfico y colisiones...');
     const terrain = new TerrainSystem(worldData.elevation);
     const collision = new CollisionSystem(worldData.buildings, worldData.meta.bounds);
-    const vehicles = new VehicleSystemStub(worldData, engine.scene, terrain);
+    const vehicles = new VehicleSystem(worldData, engine.scene, terrain, collision);
 
     const worldBuilder = new WorldBuilder(engine.scene, worldData, collision, terrain);
     await worldBuilder.build((p, msg) => setProgress(p, msg));
 
-    const player = new PlayerController(engine.scene, engine.camera, canvas, collision, terrain);
+    const player = new PlayerController(engine.scene, engine.camera, canvas, collision, terrain, vehicles);
     const touchControls = new TouchControls(player, canvas);
     // Spawn on Carrer del Timbaler del Bruc right by BBVA facing the 18m black bench, large water mirror & l'Ajuntament
     player.teleport(8.5, 7.0, 0.96);
+    vehicles.startTraffic(player.position);
     engine.applyTimePreset(0, worldBuilder);
     engine.updateFocusCenter(player.position.x, player.position.z, player.position.y);
 
     // Phase 2 info stats
     const edgesCount = worldData.roadGraph?.edgeCount || 0;
-    ui.phase2Stats.textContent = `Red vial lista con ${edgesCount.toLocaleString('es-ES')} tramos reales para conducción y tráfico IA en Fase 2.`;
+    ui.phase2Stats.textContent = `Red vial de Montmeló · ${edgesCount.toLocaleString('es-ES')} tramos.`;
 
     let gameStarted = false;
     let mapOpen = false;
     let menuOpen = true;
 
     const closePoiDrawer = () => ui.poiDrawer.classList.add('hidden');
+
+    const carButton = document.getElementById('btn-drive');
+    const syncCarControls = () => {
+      carButton.textContent = vehicles.driving ? 'Bajar' : 'Coche';
+      carButton.title = vehicles.driving ? 'Bajar del coche (F)' : 'Conducir desde la calle más cercana (F)';
+      carButton.setAttribute('aria-pressed', String(vehicles.driving));
+      document.getElementById('touch-run').textContent = vehicles.driving ? 'Freno' : 'Correr';
+      document.getElementById('touch-jump').classList.toggle('hidden', vehicles.driving);
+      ui.crosshair.classList.toggle('hidden', vehicles.driving || player.cameraMode !== 'first');
+    };
+    const toggleDriving = () => {
+      if (menuOpen || mapOpen) return;
+      if (vehicles.driving) {
+        if (!vehicles.leave(player)) {
+          showToast(Math.abs(vehicles.speed) > 1.5 ? 'Frena antes de bajar' : 'Busca un sitio con espacio para bajar');
+          return;
+        }
+        player.setEnabled(true);
+      } else {
+        if (!vehicles.enter(player)) { showToast('No hay espacio para el coche'); return; }
+        player.setEnabled(false);
+        showToast(touchDevice ? 'Joystick para conducir · Freno para parar' : 'W/S: acelerar y retroceder · A/D: girar · Espacio: frenar');
+      }
+      touchControls.reset();
+      syncCarControls();
+    };
+    carButton.addEventListener('click', toggleDriving);
 
     const enterGame = () => {
       gameStarted = true;
@@ -123,7 +151,7 @@ async function init() {
       closePoiDrawer();
       ui.menuOverlay.classList.add('hidden');
       ui.hud.classList.remove('hidden');
-      player.setEnabled(true);
+      player.setEnabled(!vehicles.driving);
       touchControls.setEnabled(touchDevice);
     };
 
@@ -154,7 +182,7 @@ async function init() {
         map3d.close();
         if (gameStarted) {
           ui.hud.classList.remove('hidden');
-          player.setEnabled(true);
+          player.setEnabled(!vehicles.driving);
           touchControls.setEnabled(touchDevice);
         } else {
           openMenu();
@@ -163,7 +191,10 @@ async function init() {
     };
 
     const teleportTo = (x, z, label, yaw = null) => {
+      vehicles.driving = false;
+      vehicles.speed = 0;
       player.teleport(x, z, yaw);
+      syncCarControls();
       engine.updateFocusCenter(player.position.x, player.position.z, player.position.y);
       enterGame();
       showToast(`Viaje rápido · ${label}`);
@@ -450,7 +481,7 @@ async function init() {
       const shortLbl = mode === 'first' ? '1ª P' : '3ª P';
       const fullLbl = mode === 'first' ? '1ª Persona' : '3ª Persona';
       ui.btnCamLabel.textContent = shortLbl;
-      ui.crosshair.classList.toggle('hidden', mode !== 'first');
+      ui.crosshair.classList.toggle('hidden', vehicles.driving || mode !== 'first');
       showToast(`Cámara · ${fullLbl}`);
     };
 
@@ -468,8 +499,8 @@ async function init() {
       ui.btnMap3dRoads.classList.toggle('active', active);
       showToast(
         active
-          ? 'Red Fase 2 activada (azul: doble sentido · naranja: sentido único)'
-          : 'Red Fase 2 oculta'
+          ? 'Red vial activada (azul: doble sentido · naranja: sentido único)'
+          : 'Red vial oculta'
       );
     };
 
@@ -504,7 +535,9 @@ async function init() {
         if (e.code === 'Escape') ui.map3dSearch.blur();
         return;
       }
-      if (e.code === 'KeyM') {
+      if (e.code === 'KeyF' && !e.repeat) {
+        toggleDriving();
+      } else if (e.code === 'KeyM') {
         e.preventDefault();
         if (!gameStarted && menuOpen) {
           gameStarted = true;
@@ -555,13 +588,17 @@ async function init() {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
-      vehicles.update(dt);
+      if (!mapOpen && !menuOpen) vehicles.updateTraffic(dt, player);
       worldBuilder.update(now * 0.001);
 
       if (mapOpen) {
         map3d.update(dt, player.position.x, player.position.z, player.getCompassDegrees());
       } else {
-        player.update(dt);
+        if (vehicles.driving) {
+          if (!menuOpen) vehicles.drive(dt, player);
+        } else {
+          player.update(dt);
+        }
         engine.updateFocusCenter(player.position.x, player.position.z, player.position.y);
       }
       engine.render();

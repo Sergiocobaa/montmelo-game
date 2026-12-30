@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import streetTags from './street-tags.json' with { type: 'json' };
 import { hillBounds, onHill } from './TerrainSystem.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { StationPaseoBuilder } from './landmarks/StationPaseoBuilder.js';
@@ -53,7 +54,7 @@ export class WorldBuilder {
 
     await this._yield();
     onProgress(0.38, 'Trazando 430 calles, aceras, pasos de cebra y Rodalies...');
-    this._buildRoadsAndSidewalks();
+    await this._buildRoadsAndSidewalks();
     this._buildCrosswalks();
     this._buildRailways();
 
@@ -414,7 +415,52 @@ export class WorldBuilder {
   }
 
   // --- 5. High-Contrast Asphalt Roads, Raised Sidewalks, Cycleways & Dashed Markings ---
-  _buildRoadsAndSidewalks() {
+  // These footprints already have authored paving, markings or entrances.
+  _hasCustomStreet(x, z) {
+    return (x > -726 && x < -442 && z > 116 && z < 288) || // Montserrat, Monturiol and Rafael Casanova
+      (x > -355 && x < -202 && z > 21 && z < 142) || // Corts Catalanes and Quintana
+      (x > -275 && x < 82 && z > 81 && z < 253) || // Station and La Llosa
+      (x > -30 && x < 145 && z > -76 && z < 48) || // Town hall and Plaça Gran
+      (x > 118 && x < 314 && z > 175 && z < 483); // La Torreta and sports facilities
+  }
+
+  async _buildRoadsAndSidewalks() {
+    // PNOA máxima actualidad, IGN. EPSG:25831, extent 436190,4599606 to 438790,4601910.
+    // Both resolutions cover precisely the same ground.
+    const mobile = window.matchMedia('(pointer: coarse)').matches;
+    try {
+      const file = mobile ? 'montmelo-streets-mobile.webp' : 'montmelo-streets.webp';
+      this.streetPhoto = await new THREE.TextureLoader().loadAsync(import.meta.env.BASE_URL + 'data/' + file);
+      this.streetPhoto.colorSpace = THREE.SRGBColorSpace;
+      this.streetPhoto.anisotropy = 4;
+    } catch (error) {
+      console.warn('Ortofoto no disponible. Se usarán los pavimentos del juego.', error);
+    }
+    const photoGeometries = [];
+    const origin = this.data.meta.origin;
+    const addPhotoStrip = (points, width, offset, road) => {
+      const geo = this._polylineDrapedRibbonGeo(points, width, offset);
+      if (!geo) return;
+      const pos = geo.attributes.position;
+      const uv = geo.attributes.uv;
+      const referenceUv = uv.clone();
+      const colors = [];
+      const paved = road.drivable || road.cat === 'cycleway';
+      const mappedColors = {
+        asphalt: 0x535456, paving_stones: 0xb8a99c, concrete: 0xb6b5b0,
+        compacted: 0xa59577, dirt: 0x967758, ground: 0x998770, wood: 0x957c61,
+      };
+      const base = new THREE.Color(mappedColors[streetTags[road.id]?.surface] ??
+        (paved ? 0x535456 : road.cat === 'track' ? 0x998770 : 0xb9b1a3));
+      for (let i = 0; i < pos.count; i++) {
+        colors.push(base.r, base.g, base.b);
+        referenceUv.setXY(i, (origin.utmE + pos.getX(i) - 436190) / 2600,
+          (origin.utmN - pos.getZ(i) - 4599606) / 2304);
+      }
+      geo.setAttribute('referenceUv', referenceUv);
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      photoGeometries.push(geo);
+    };
     const buckets = {
       sidewalk: [],
       asphaltMajor: [],
@@ -433,29 +479,71 @@ export class WorldBuilder {
       const pts = this._subdividePolyline(rawPts, /biada/i.test(road.name || '') ? 3 : 8);
       const w = road.w || 6;
 
-      if (road.cat === 'pedestrian' || road.cat === 'footway' || road.cat === 'track') {
-        const g = this._polylineDrapedRibbonGeo(pts, w, 0.16);
-        if (g) buckets.pedestrian.push(g);
-      } else if (road.cat === 'cycleway') {
-        const g = this._polylineDrapedRibbonGeo(pts, w, 0.18);
-        if (g) buckets.cycleway.push(g);
-      } else {
-        // Raised warm-stone sidewalk ribbon flanking both sides of the asphalt
-        const sw = this._polylineDrapedRibbonGeo(pts, w + 2.8, 0.15);
-        if (sw) buckets.sidewalk.push(sw);
-
-        const isMajor = road.cat === 'highway' || road.cat === 'major' || road.cat === 'collector';
-        const yOff = isMajor ? 0.22 : road.cat === 'service' ? 0.18 : 0.20;
-        const g = this._polylineDrapedRibbonGeo(pts, w, yOff);
-        if (g) {
-          if (isMajor) buckets.asphaltMajor.push(g);
-          else buckets.asphaltStreet.push(g);
+      // Split at transitions so a long street can enter and leave a hand-built plaza.
+      let first = 0;
+      for (let i = 1; i < pts.length; i++) {
+        const usePhoto = this.streetPhoto && !this._hasCustomStreet(
+          (pts[i - 1][0] + pts[i][0]) / 2, (pts[i - 1][1] + pts[i][1]) / 2);
+        if (i < pts.length - 1) {
+          const next = this.streetPhoto && !this._hasCustomStreet(
+            (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
+          if (next === usePhoto) continue;
         }
+        const section = pts.slice(first, i + 1);
+        first = i;
+        if (usePhoto) {
+          // Include the curb and pavement in the same image as the carriageway.
+          const sidewalk = streetTags[road.id]?.sidewalk;
+          const verge = road.drivable && road.cat !== 'highway' && sidewalk !== 'no' ? 2.8 : 0;
+          if (verge) {
+            let pavementPoints = section;
+            let pavementWidth = w + verge;
+            if (sidewalk === 'left' || sidewalk === 'right') {
+              pavementWidth = verge / 2;
+              const offset = (w + pavementWidth) / 2 * (sidewalk === 'right' ? 1 : -1);
+              pavementPoints = section.map(([x, z], j) => {
+                const prev = section[Math.max(0, j - 1)];
+                const next = section[Math.min(section.length - 1, j + 1)];
+                const dx = next[0] - prev[0], dz = next[1] - prev[1];
+                const length = Math.hypot(dx, dz) || 1;
+                return [x - dz / length * offset, z + dx / length * offset];
+              });
+            }
+            const pavement = this._polylineDrapedRibbonGeo(pavementPoints, pavementWidth, 0.15);
+            if (pavement) buckets.sidewalk.push(pavement);
+          }
+          addPhotoStrip(section, w, road.drivable ? 0.21 : 0.16, road);
+          const lanes = Number(streetTags[road.id]?.lanes);
+          if (road.drivable && lanes >= 2 && !road.oneway) {
+            const stripes = this._polylineDrapedDashedGeo(section, 0.14, 2.8, 3.2, 0.245);
+            if (stripes) buckets.markings.push(stripes);
+          }
+          continue;
+        }
+        if (road.cat === 'pedestrian' || road.cat === 'footway' || road.cat === 'track') {
+          const g = this._polylineDrapedRibbonGeo(section, w, 0.16);
+          if (g) buckets.pedestrian.push(g);
+        } else if (road.cat === 'cycleway') {
+          const g = this._polylineDrapedRibbonGeo(section, w, 0.18);
+          if (g) buckets.cycleway.push(g);
+        } else {
+          // Raised warm-stone sidewalk ribbon flanking both sides of the asphalt
+          const sw = this._polylineDrapedRibbonGeo(section, w + 2.8, 0.15);
+          if (sw) buckets.sidewalk.push(sw);
 
-        // Crisp white dashed centerline on major/collector/wider streets
-        if ((isMajor && w >= 6.4) || w >= 7.0) {
-          const dashes = this._polylineDrapedDashedGeo(pts, 0.18, 2.8, 3.2, yOff + 0.025);
-          if (dashes) buckets.markings.push(dashes);
+          const isMajor = road.cat === 'highway' || road.cat === 'major' || road.cat === 'collector';
+          const yOff = isMajor ? 0.22 : road.cat === 'service' ? 0.18 : 0.20;
+          const g = this._polylineDrapedRibbonGeo(section, w, yOff);
+          if (g) {
+            if (isMajor) buckets.asphaltMajor.push(g);
+            else buckets.asphaltStreet.push(g);
+          }
+
+          // Crisp white dashed centerline on major/collector/wider streets
+          if ((isMajor && w >= 6.4) || w >= 7.0) {
+            const dashes = this._polylineDrapedDashedGeo(section, 0.18, 2.8, 3.2, yOff + 0.025);
+            if (dashes) buckets.markings.push(dashes);
+          }
         }
       }
     }
@@ -466,6 +554,29 @@ export class WorldBuilder {
       mesh.receiveShadow = true;
       this.scene.add(mesh);
     };
+
+    if (photoGeometries.length) {
+      const grain = this._createAsphaltTexture();
+      grain.repeat.set(0.55, 0.55);
+      const surface = new THREE.MeshStandardMaterial({ map: grain, vertexColors: true, roughness: 0.95 });
+      surface.onBeforeCompile = shader => {
+        shader.uniforms.streetReference = { value: this.streetPhoto };
+        shader.vertexShader = 'attribute vec2 referenceUv; varying vec2 streetUv;\n' + shader.vertexShader;
+        shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>',
+          '#include <uv_vertex>\n streetUv = referenceUv;');
+        shader.fragmentShader = 'uniform sampler2D streetReference; varying vec2 streetUv;\n' + shader.fragmentShader;
+        shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
+          #include <color_fragment>
+          vec3 photo = texture2D(streetReference, streetUv).rgb;
+          float lum = dot(photo, vec3(0.2126, 0.7152, 0.0722));
+          float chroma = max(max(photo.r, photo.g), photo.b) - min(min(photo.r, photo.g), photo.b);
+          float neutral = 1.0 - smoothstep(0.025, 0.12, chroma);
+          diffuseColor.rgb *= mix(0.9, 1.35, smoothstep(0.04, 0.35, lum));
+          diffuseColor.rgb += vec3(0.22 * neutral * smoothstep(0.32, 0.70, lum));
+        `);
+      };
+      addLayer(photoGeometries, surface);
+    }
 
     const sidewalkTex = this._createSidewalkTexture();
     sidewalkTex.repeat.set(0.3, 0.3);
