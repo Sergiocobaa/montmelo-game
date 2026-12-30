@@ -1,0 +1,20 @@
+{
+  "name": "montmelo-game",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Montmeló: El Videojuego — Exploración 3D a escala real 1:1 con datos de OpenStreetMap y Catastro",
+  "scripts": {
+    "dev": "vite --port 5173 --host",
+    "build": "vite build",
+    "preview": "vite preview --port 4173",
+    "map:fetch": "node scripts/fetch-montmelo.mjs && node scripts/fetch-catastro.mjs",
+    "map:build": "node scripts/build-map-data.mjs"
+  },
+  "dependencies": {
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0"
+  }
+}
