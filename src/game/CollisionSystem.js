@@ -32,6 +32,46 @@ export class CollisionSystem {
     }
   }
 
+  /**
+   * Removes Catastro solid building colliders matching a given ref (so bespoke walkable interiors
+   * like Portal Passatge Monturiol nº 9 can register exact wall colliders around interior rooms).
+   */
+  removeBuildingsByRef(ref) {
+    this.buildings = this.buildings.filter((b) => b.ref !== ref);
+    for (const [key, bucket] of this.grid.entries()) {
+      const next = bucket.filter((b) => b.ref !== ref);
+      if (next.length > 0) this.grid.set(key, next);
+      else this.grid.delete(key);
+    }
+  }
+
+  /**
+   * Registers a custom 2D polygon wall collider into the spatial grid.
+   */
+  addPolyCollider(id, pts) {
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const [x, z] of pts) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (z < minZ) minZ = z;
+      if (z > maxZ) maxZ = z;
+    }
+    const c = { id, p: pts, bb: [minX, minZ, maxX, maxZ] };
+    this.buildings.push(c);
+    const cs = this.cellSize;
+    for (let gx = Math.floor(minX / cs); gx <= Math.floor(maxX / cs); gx++) {
+      for (let gz = Math.floor(minZ / cs); gz <= Math.floor(maxZ / cs); gz++) {
+        const key = `${gx},${gz}`;
+        let bucket = this.grid.get(key);
+        if (!bucket) {
+          bucket = [];
+          this.grid.set(key, bucket);
+        }
+        bucket.push(c);
+      }
+    }
+  }
+
   _queryCandidates(x, z, radius) {
     const gx0 = Math.floor((x - radius) / this.cellSize);
     const gx1 = Math.floor((x + radius) / this.cellSize);

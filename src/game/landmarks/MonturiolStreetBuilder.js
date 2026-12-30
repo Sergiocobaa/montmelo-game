@@ -17,9 +17,10 @@ import * as THREE from 'three';
  *   yield triangle, motorcycle bay, yellow curb line, and parallel parking markings.
  */
 export class MonturiolStreetBuilder {
-  constructor(scene, terrainSystem) {
+  constructor(scene, terrainSystem, collisionSystem = null) {
     this.scene = scene;
     this.terrain = terrainSystem;
+    this.collision = collisionSystem;
 
     // Exact linear axis along Passatge de Monturiol: North (-605.44, 192.89) -> South (-558.82, 274.75)
     this.ox = -605.44;
@@ -35,12 +36,14 @@ export class MonturiolStreetBuilder {
     this.ez = -this.ux;
 
     // Rotation around Y so local +X aligns with +S (SSE) and local +Z aligns with -E (West / Right)!
-    // Check: rotateY(theta) maps local +X -> (cos, 0, -sin) = (ux, 0, uz) => theta = atan2(-uz, ux)
-    // And local +Z -> (sin, 0, cos) = (-uz, 0, ux) = (-ex, 0, -ez) = WEST!
-    // And local -Z -> (+ex, 0, +ez) = EAST!
     this.streetAngle = Math.atan2(-this.uz, this.ux);
 
     this.lampBulbs = [];
+    this.portalDoorPivot = null;
+    this.portalDoorAngle = 0;
+    this.portalDoorWorldPos = null;
+    this.bldgOrigin = null;
+    this.portalX = -2.2;
   }
 
   toWorld(s, e) {
@@ -84,6 +87,7 @@ export class MonturiolStreetBuilder {
 
     const [cx, cz] = this.toWorld(sMid, eFront);
     const baseY = this._h(cx, cz);
+    this.bldgOrigin = { cx, cz, baseY, sMid, eFront };
 
     const bldg = new THREE.Group();
     bldg.position.set(cx, baseY, cz);
@@ -127,15 +131,32 @@ export class MonturiolStreetBuilder {
     found.position.set(0, -1.25, D * 0.5);
     bldg.add(found);
 
-    // Main 3-story olive-green stucco core mass (recessed slightly at z = +0.25 so upper brick bays & bands protrude cleanly!)
-    const core = new THREE.Mesh(new THREE.BoxGeometry(L, H, D - 0.2), oliveGreenMat);
-    core.position.set(0, H * 0.5, D * 0.5 + 0.1);
-    core.castShadow = true;
-    core.receiveShadow = true;
-    bldg.add(core);
+    // Main 3-story olive-green stucco core mass CARVED HOLLOW around Portal Nº 9 & its 2-floor stairwell!
+    // Shaft bounds: x = portalX - 2.65 .. portalX + 2.65 (-4.85 .. +0.45), z = 0.0 .. 10.1, y = 0.0 .. 7.6
+    const portalX = this.portalX;
+    const shaftMinX = portalX - 2.65;
+    const shaftMaxX = portalX + 2.65;
+    const shaftDepth = 10.1;
+    const shaftTopY = 7.6;
+
+    const addShellBox = (x0, x1, y0, y1, z0, z1, mat = oliveGreenMat) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat);
+      m.position.set((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      bldg.add(m);
+    };
+    // North wing (-10.3 .. shaftMinX), South wing (shaftMaxX .. +10.3), Back wing (z = shaftDepth .. D), Top cap (y = shaftTopY .. H)
+    addShellBox(-L * 0.5, shaftMinX, 0, H, 0.1, D);
+    addShellBox(shaftMaxX, L * 0.5, 0, H, 0.1, D);
+    addShellBox(shaftMinX, shaftMaxX, 0, H, shaftDepth, D);
+    addShellBox(shaftMinX, shaftMaxX, shaftTopY, H, 0.1, shaftDepth);
+    // Front exterior wall around the open 1.84m x 2.38m Portal Nº 9 doorway!
+    addShellBox(shaftMinX, shaftMaxX, 2.38, shaftTopY, 0.1, 0.34);
+    addShellBox(shaftMinX, portalX - 0.92, 0, 2.38, 0.1, 0.34);
+    addShellBox(portalX + 0.92, shaftMaxX, 0, 2.38, 0.1, 0.34);
 
     // --- GROUND FLOOR (y = 0 .. 3.45m): Deep Olive-Green Stucco + Portal Nº 9 + Metallic Garage Shutters! ---
-    // Projecting olive-green 1st-floor overhang slab cornice (exact Photo 2 shadow line!)
     const gCornice = new THREE.Mesh(new THREE.BoxGeometry(L + 0.12, 0.36, 0.52), oliveGreenMat);
     gCornice.position.set(0, 3.5, -0.18);
     gCornice.castShadow = true;
@@ -148,44 +169,27 @@ export class MonturiolStreetBuilder {
     roofBand.position.set(0, 9.85, -0.16);
     bldg.add(f1Band, roofBand);
 
-    // --- PORTAL ENTRANCE OF Nº 9 (x = -2.2, exact Photo 2 center-right!) ---
-    // Open 3-piece portal surround (left jamb + right jamb + lintel) so the ornate gate is 100% unobstructed!
-    const portalX = -2.2;
-    const jambL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.55, 0.34), oliveDarkMat);
-    jambL.position.set(portalX - 0.98, 1.28, -0.05);
+    // --- OPEN PORTAL ENTRANCE OF Nº 9 (x = -2.2, exact Photo 1 & Photo 7!) ---
+    const jambL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.52, 0.36), oliveDarkMat);
+    jambL.position.set(portalX - 0.98, 1.26, -0.02);
     const jambR = jambL.clone();
     jambR.position.x = portalX + 0.98;
-    const lintel = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.2, 0.34), oliveDarkMat);
-    lintel.position.set(portalX, 2.48, -0.05);
-    const threshold = new THREE.Mesh(
-      new THREE.BoxGeometry(2.05, 0.14, 0.42),
-      new THREE.MeshStandardMaterial({ color: 0xd8d3c8, roughness: 0.82 })
-    );
-    threshold.position.set(portalX, 0.07, -0.1);
-    const portalVestibule = new THREE.Mesh(
-      new THREE.BoxGeometry(1.76, 2.34, 0.16),
-      new THREE.MeshStandardMaterial({
-        color: 0x262e36,
-        emissive: new THREE.Color(0xffe9b5),
-        emissiveIntensity: 0.22,
-        roughness: 0.55,
-      })
-    );
-    portalVestibule.position.set(portalX, 1.24, -0.06);
-    bldg.add(jambL, jambR, lintel, threshold, portalVestibule);
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.18, 0.36), oliveDarkMat);
+    lintel.position.set(portalX, 2.46, -0.02);
+    const terrazzoMat = new THREE.MeshStandardMaterial({
+      map: this._createTerrazzoTexture(2, 1),
+      roughness: 0.55,
+    });
+    const threshold = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.12, 0.56), terrazzoMat);
+    threshold.position.set(portalX, 0.04, -0.06);
+    threshold.receiveShadow = true;
+    bldg.add(jambL, jambR, lintel, threshold);
 
-    // Iconic Black Iron Portal Door with Ornate White Geometric/Vertical Security Bars (proud at z = -0.18!)
-    const gateGroup = new THREE.Group();
-    gateGroup.position.set(portalX, 1.26, -0.18);
-    const gateTex = this._createOrnatePortalGateTexture();
-    const gateMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(1.78, 2.36, 0.06),
-      new THREE.MeshStandardMaterial({ map: gateTex, roughness: 0.38, metalness: 0.42 })
-    );
-    gateGroup.add(gateMesh);
-    bldg.add(gateGroup);
+    // Build full 3D walkable Portal Nº 9 Interior (Auto-opening Ornate Door, Lobby, Mailboxes, Corkboard, 7 Steps,
+    // Grey Meter Cabinet, 16-Step Main Staircase with Lime-Yellow X-Lattice Railing, and 1st Floor Landing 1º 1ª!)
+    this._buildPortal9Interior(bldg, portalX, blackIronMat, whiteMat);
 
-    // Crisp terracotta/white House Number Plaque "9" centered right above the portal gate! (exact Photo 2!)
+    // Crisp terracotta/white House Number Plaque "9" centered right above the portal gate!
     const plaque9 = new THREE.Mesh(
       new THREE.BoxGeometry(0.28, 0.28, 0.04),
       new THREE.MeshStandardMaterial({ map: this._createNumber9PlaqueTexture(), roughness: 0.4 })
@@ -862,5 +866,616 @@ export class MonturiolStreetBuilder {
     for (const m of this.lampBulbs) {
       m.emissiveIntensity = 0.2 + factor * 2.2;
     }
+  }
+
+  // =========================================================================
+  // 1A. WALKABLE 1:1 INTERIOR OF PORTAL PASSATGE MONTURIOL Nº 9 (Photos 1–10!)
+  //     Auto-opening ornate black/white iron portal door -> two-tone lime-yellow & olive-sage
+  //     vestibule -> 8 black mailboxes + corkboard + glowing sconces + conduit pipes ->
+  //     7 wide terrazzo lobby steps with curved stainless handrails -> grey meter cabinet ->
+  //     16-step main staircase with pastel-yellow X-lattice railing & black handrail ->
+  //     1st floor landing (1º 1ª door with olive frame, red ribbon cross & doormat, 1º 2ª door,
+  //     glass-block pavés windows & red fire extinguisher)!
+  // =========================================================================
+  _buildPortal9Interior(bldg, px, blackIronMat, whiteMat) {
+    const mat = (c, r = 0.82, extra = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, ...extra });
+
+    const limeUpperMat = mat(0xdce18f, 0.84);     // signature pastel lime-yellow stairwell walls!
+    const oliveDadoMat = mat(0x8e9577, 0.86);     // olive-sage lower dado paint!
+    const ceilingMat = mat(0xf3f3ef, 0.88);
+    const steelMat = mat(0xcbd5e1, 0.28, { metalness: 0.78 });
+    const yellowRailMat = mat(0xd9df84, 0.52, { metalness: 0.25 });
+    const blackHandrailMat = mat(0x16191e, 0.28, { metalness: 0.45 });
+    const woodDoorMat = mat(0x9b5a30, 0.52);      // warm varnished honey-wood apartment doors!
+    const oliveFrameMat = mat(0x5f6d47, 0.65);    // olive-green painted door frames (Photos 2, 3, 4!)
+    const greyCabinetMat = mat(0x8d959c, 0.68);   // grey meter cabinet (Photos 9 & 10!)
+    const frostedGlassMat = new THREE.MeshStandardMaterial({
+      color: 0xdbe5ec,
+      transparent: true,
+      opacity: 0.34,
+      roughness: 0.25,
+      metalness: 0.15,
+      side: THREE.DoubleSide,
+    });
+    const sconceMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: new THREE.Color(0xfff9e6),
+      emissiveIntensity: 1.65,
+      roughness: 0.25,
+    });
+
+    const floorTex = this._createTerrazzoTexture(3, 4);
+    const terrazzoFloorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.52 });
+    const stepTerrazzoMat = new THREE.MeshStandardMaterial({ map: this._createTerrazzoTexture(2.5, 0.4), roughness: 0.55 });
+
+    const g = new THREE.Group();
+    g.position.set(px, 0, 0); // local x = 0 is exact center of Portal Nº 9!
+    bldg.add(g);
+
+    const addBox = (w, h, d, x, y, z, m, cast = false) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+      mesh.position.set(x, y, z);
+      mesh.receiveShadow = true;
+      if (cast) mesh.castShadow = true;
+      g.add(mesh);
+      return mesh;
+    };
+
+    // --- A) AUTO-OPENING ORNATE BLACK & WHITE IRON PORTAL DOOR (Photo 1 & Photo 7!) ---
+    {
+      const doorZ = -0.10;
+      const whiteGrilleMat = mat(0xf4f6f8, 0.42, { metalness: 0.35 });
+
+      const buildOrnateGrille = (parent, w, h, yCenter, xCenter = 0) => {
+        const cols = Math.max(2, Math.round(w / 0.26));
+        for (let i = 0; i <= cols; i++) {
+          const bx = xCenter - w * 0.5 + (w * i) / cols;
+          const vbar = new THREE.Mesh(new THREE.BoxGeometry(0.022, h, 0.024), whiteGrilleMat);
+          vbar.position.set(bx, yCenter, 0);
+          parent.add(vbar);
+        }
+        const rows = Math.max(1, Math.round(h / 0.38));
+        for (let j = 0; j <= rows; j++) {
+          const by = yCenter - h * 0.5 + (h * j) / rows;
+          const hbar = new THREE.Mesh(new THREE.BoxGeometry(w, 0.022, 0.024), whiteGrilleMat);
+          hbar.position.set(xCenter, by, 0);
+          parent.add(hbar);
+        }
+      };
+
+      // Fixed top transom (y = 2.02..2.38)
+      addBox(1.82, 0.05, 0.06, 0, 2.38, doorZ, blackIronMat);
+      addBox(1.82, 0.05, 0.06, 0, 2.02, doorZ, blackIronMat);
+      addBox(1.76, 0.32, 0.015, 0, 2.20, doorZ, frostedGlassMat);
+      const transG = new THREE.Group();
+      transG.position.set(0, 0, doorZ);
+      buildOrnateGrille(transG, 1.72, 0.32, 2.20, 0);
+      g.add(transG);
+
+      // Fixed narrow left sidelight (+X side from street: x = +0.44 .. +0.90)
+      addBox(0.05, 2.30, 0.06, 0.89, 1.23, doorZ, blackIronMat);
+      addBox(0.05, 1.96, 0.06, 0.44, 1.06, doorZ, blackIronMat);
+      addBox(0.45, 0.36, 0.05, 0.665, 0.26, doorZ, blackIronMat); // kickplate
+      addBox(0.42, 1.56, 0.015, 0.665, 1.22, doorZ, frostedGlassMat);
+      const sideG = new THREE.Group();
+      sideG.position.set(0, 0, doorZ);
+      buildOrnateGrille(sideG, 0.38, 1.54, 1.22, 0.665);
+      g.add(sideG);
+
+      // SWINGING MAIN RIGHT DOOR LEAF (hinged at x = -0.88, width = 1.30m -> x = -0.88 .. +0.42!)
+      const leafW = 1.30;
+      const pivot = new THREE.Group();
+      pivot.position.set(-0.88, 0.08, doorZ);
+
+      const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.94, 0.055), blackIronMat);
+      frameL.position.set(0.025, 0.97, 0);
+      const frameR = frameL.clone();
+      frameR.position.x = leafW - 0.025;
+      const frameTop = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.05, 0.055), blackIronMat);
+      frameTop.position.set(leafW * 0.5, 1.92, 0);
+      const kick = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.36, 0.055), blackIronMat);
+      kick.position.set(leafW * 0.5, 0.18, 0);
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(leafW - 0.08, 1.52, 0.016), frostedGlassMat);
+      glass.position.set(leafW * 0.5, 1.14, 0);
+      pivot.add(frameL, frameR, frameTop, kick, glass);
+
+      buildOrnateGrille(pivot, leafW - 0.12, 1.50, 1.14, leafW * 0.5);
+
+      // Inside red "!" warning notice sign + silver hydraulic door closer (exact Photo 7!)
+      const warnSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.24, 0.32),
+        new THREE.MeshStandardMaterial({ map: this._createWarningSignTexture(), roughness: 0.45, side: THREE.DoubleSide })
+      );
+      warnSign.position.set(leafW * 0.52, 1.44, 0.032);
+      const closer = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.06), steelMat);
+      closer.position.set(0.24, 1.88, 0.055);
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.035, 0.07), steelMat);
+      handle.position.set(leafW - 0.14, 0.96, 0.05);
+      pivot.add(warnSign, closer, handle);
+
+      g.add(pivot);
+      this.portalDoorPivot = pivot;
+      const [dwx, dwz] = this.toWorld(this.bldgOrigin.sMid + px, this.bldgOrigin.eFront + 0.1);
+      this.portalDoorWorldPos = new THREE.Vector3(dwx, this.bldgOrigin.baseY + 0.08, dwz);
+    }
+
+    // --- B) GROUND VESTIBULE (x = -1.65 .. +1.65, z = 0.0 .. 4.30, y = 0.08 .. 2.95) (Photos 5, 6, 7, 9!) ---
+    addBox(3.38, 0.12, 4.45, 0, 0.02, 2.15, terrazzoFloorMat);
+    addBox(3.40, 0.12, 4.55, 0, 3.01, 2.25, ceilingMat);
+
+    // Front inner wall flanking doorway (z = 0.28)
+    addBox(0.76, 1.15, 0.08, -1.28, 0.58, 0.28, oliveDadoMat);
+    addBox(0.76, 1.85, 0.08, -1.28, 2.08, 0.28, limeUpperMat);
+    addBox(0.76, 1.15, 0.08, 1.28, 0.58, 0.28, oliveDadoMat);
+    addBox(0.76, 1.85, 0.08, 1.28, 2.08, 0.28, limeUpperMat);
+    addBox(1.86, 0.62, 0.08, 0, 2.69, 0.28, limeUpperMat);
+
+    // Right (-X) & Left (+X) two-tone vestibule walls (olive dado 0..1.15m + lime-yellow upper 1.15..3.0m)
+    for (const sx of [-1.68, 1.68]) {
+      addBox(0.08, 1.15, 4.15, sx, 0.58, 2.28, oliveDadoMat);
+      addBox(0.08, 1.85, 4.15, sx, 2.08, 2.28, limeUpperMat);
+      // Continuing walls alongside the 7 lobby steps (z = 4.30 .. 6.45, rising up to mezzanine!)
+      addBox(0.08, 2.40, 2.20, sx, 1.20, 5.40, oliveDadoMat);
+      addBox(0.08, 2.10, 2.20, sx, 3.35, 5.40, limeUpperMat);
+    }
+
+    // RIGHT WALL DETAILS (x = -1.62, exact Photos 6, 7 & 9!):
+    // 1) 8 Black Metal Mailboxes in 4x2 wooden-framed grid (z = 0.65 .. 1.85, y = 1.24 .. 1.68)
+    {
+      const mbGroup = new THREE.Group();
+      mbGroup.position.set(-1.58, 1.46, 1.25);
+      const oakMat = mat(0x9a6b3c, 0.72);
+      const boxBlackMat = mat(0x1b1e23, 0.45, { metalness: 0.45 });
+      const mbFrame = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.48, 1.22), oakMat);
+      mbGroup.add(mbFrame);
+      for (let row = 0; row < 2; row++) {
+        for (let col = 0; col < 4; col++) {
+          const cz = -0.44 + col * 0.293;
+          const cy = 0.11 - row * 0.22;
+          const door = new THREE.Mesh(new THREE.BoxGeometry(0.175, 0.19, 0.265), boxBlackMat);
+          door.position.set(0.01, cy, cz);
+          const tag = new THREE.Mesh(new THREE.BoxGeometry(0.182, 0.04, 0.08), mat(0x60a5fa, 0.4));
+          tag.position.set(0.012, cy + 0.02, cz);
+          mbGroup.add(door, tag);
+        }
+      }
+      g.add(mbGroup);
+    }
+
+    // 2) Wooden-framed Cork Noticeboard with 4 pinned white notices (z = 1.98 .. 2.84, y = 1.28 .. 1.92, exact Photo 6!)
+    {
+      const cb = new THREE.Group();
+      cb.position.set(-1.62, 1.60, 2.41);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.66, 0.88), mat(0x8c5a32, 0.75));
+      const cork = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.58, 0.80), mat(0xb88656, 0.92));
+      cb.add(frame, cork);
+      for (const [py, pz, ph, pw] of [[0.14, -0.18, 0.22, 0.18], [0.12, 0.16, 0.26, 0.16], [-0.14, -0.22, 0.18, 0.18], [-0.14, 0.08, 0.22, 0.15]]) {
+        const paper = new THREE.Mesh(new THREE.BoxGeometry(0.058, ph, pw), whiteMat);
+        paper.position.set(0.005, py, pz);
+        cb.add(paper);
+      }
+      g.add(cb);
+    }
+
+    // 3) Parallel overhead galvanized metallic conduit pipes + vertical corner pipe (Photos 6 & 9!)
+    for (const py of [2.76, 2.86]) {
+      const hPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 6.0, 6), steelMat);
+      hPipe.rotation.x = Math.PI / 2;
+      hPipe.position.set(-1.60, py, 3.30);
+      g.add(hPipe);
+    }
+    const vPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 2.82, 6), steelMat);
+    vPipe.position.set(-1.60, 1.45, 0.36);
+    g.add(vPipe);
+
+    // 4) Two glowing round white LED wall sconces on opposite lobby walls + warm PointLight (Photo 5 & Photo 6!)
+    for (const [sx, sz] of [[-1.62, 3.30], [1.62, 2.85]]) {
+      const sconce = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 16), sconceMat);
+      sconce.rotation.z = Math.PI / 2;
+      sconce.position.set(sx, 1.66, sz);
+      g.add(sconce);
+    }
+    const lobbyLight = new THREE.PointLight(0xfff5db, 1.8, 11.5, 1.6);
+    lobbyLight.position.set(0, 2.55, 3.1);
+    g.add(lobbyLight);
+
+    // --- C) 7 WIDE SPECKLED-TERRAZZO LOBBY STEPS + CORNER PILASTERS + CURVED STAINLESS HANDRAILS (Photos 5 & 9!) ---
+    for (let s = 0; s < 7; s++) {
+      const sy = 0.08 + (s + 1) * 0.18;
+      const sz = 4.25 + s * 0.30 + 0.15;
+      addBox(3.32, sy, 0.32, 0, sy * 0.5, sz, stepTerrazzoMat);
+    }
+    // Structural corner pilasters framing the top of the 7 lobby steps (z = 6.38)
+    for (const sx of [-1.45, 1.45]) {
+      addBox(0.46, 2.25, 0.36, sx, 1.12, 6.38, oliveDadoMat);
+      addBox(0.46, 1.85, 0.36, sx, 3.15, 6.38, limeUpperMat);
+    }
+    // Curved stainless-steel wall handrails climbing along both walls beside the 7 steps!
+    for (const sign of [-1, 1]) {
+      const hx = sign * 1.56;
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 2.35, 8), steelMat);
+      rail.position.set(hx, 1.58, 5.25);
+      rail.rotation.x = Math.atan2(2.10, 1.26);
+      const topRet = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.42, 8), steelMat);
+      topRet.rotation.z = Math.PI / 2;
+      topRet.position.set(hx - sign * 0.16, 2.20, 6.26);
+      g.add(rail, topRet);
+    }
+
+    // --- D) ELEVATED MEZZANINE HALL + GREY METER CABINET + BACK SERVICE DOOR (z = 6.35 .. 8.35, y = 1.34) (Photos 9 & 10!) ---
+    addBox(4.85, 0.14, 3.65, 0, 1.27, 8.10, terrazzoFloorMat);
+    // Mezzanine ceiling slab / 1st floor underside (y = 4.10) over z = 6.35 .. 8.20 (leaving stairwell open at z = 8.20..9.8!)
+    addBox(4.85, 0.20, 1.90, 0, 4.12, 7.28, ceilingMat);
+    addBox(1.45, 0.20, 1.70, -1.72, 4.12, 9.00, ceilingMat); // 1st-floor top landing slab at x = -2.42 .. -1.00!
+
+    // Outer stairwell shaft interior walls (full height y = 1.34 .. 7.55, lime-yellow upper + olive-sage skirting!)
+    // Back wall (z = 9.85), Left wall (x = +2.42), Right wall (x = -2.42), Front wall of 1st floor (z = 6.35)
+    addBox(4.92, 6.30, 0.10, 0, 4.45, 9.85, limeUpperMat);
+    addBox(0.10, 6.30, 3.60, 2.42, 4.45, 8.10, limeUpperMat);
+    addBox(0.10, 6.30, 3.60, -2.42, 4.45, 8.10, limeUpperMat);
+    addBox(4.92, 3.45, 0.10, 0, 5.85, 6.35, limeUpperMat);
+    // Full stairwell ceiling at y = 7.45m
+    addBox(4.95, 0.14, 3.65, 0, 7.48, 8.10, ceilingMat);
+
+    // Grey wooden/metal utility meter cabinet on the right mezzanine wall (x = -2.30, z = 6.65..8.15, exact Photos 9 & 10!)
+    addBox(0.16, 2.15, 1.50, -2.30, 2.45, 7.40, greyCabinetMat, true);
+    // Dark-green-framed ground-floor service door tucked under the stair landing (x = -2.32, z = 8.95, Photo 10!)
+    addBox(0.10, 2.05, 0.88, -2.33, 2.38, 8.95, oliveFrameMat);
+    addBox(0.08, 1.94, 0.74, -2.31, 2.34, 8.95, mat(0x4b3828, 0.75));
+
+    // --- E) 16-STEP MAIN STAIRCASE + ICONIC LIME-YELLOW X-LATTICE RAILING & BLACK HANDRAIL (Photos 3, 8 & 10!) ---
+    // Climbs along back wall (z = 8.32 .. 9.75) from LEFT (x = +2.20, y = 1.34) to RIGHT (x = -1.90, y = 4.22)!
+    const nSteps = 16;
+    const xStart = 2.20;
+    const xEnd = -1.90;
+    const stepW = (xStart - xEnd) / nSteps;
+    const stepRise = (4.22 - 1.34) / nSteps;
+    for (let i = 0; i < nSteps; i++) {
+      const sx = xStart - (i + 0.5) * stepW;
+      const sy = 1.34 + (i + 1) * stepRise;
+      // Terrazzo step tread + lime-yellow painted stair stringer beneath
+      addBox(stepW + 0.04, 0.16, 1.46, sx, sy - 0.08, 9.04, stepTerrazzoMat, true);
+    }
+    // Sloped lime-yellow stair stringer beam supporting the 16 steps (Photo 10!)
+    {
+      const strLen = Math.hypot(xStart - xEnd, 4.22 - 1.34);
+      const strAng = Math.atan2(4.22 - 1.34, xStart - xEnd);
+      const stringer = new THREE.Mesh(new THREE.BoxGeometry(strLen, 0.34, 1.44), limeUpperMat);
+      stringer.position.set((xStart + xEnd) * 0.5, (1.34 + 4.22) * 0.5 - 0.24, 9.04);
+      stringer.rotation.z = -strAng;
+      g.add(stringer);
+    }
+
+    // Helper for the iconic lime-yellow X-lattice iron railing + glossy black handrail & black newel posts!
+    const buildYellowXLatticeRailing = (x0, y0, z0, x1, y1, z1) => {
+      const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+      const horizLen = Math.hypot(dx, dz);
+      const fullLen = Math.hypot(horizLen, dy);
+      const yaw = Math.atan2(-dz, dx);
+      const slopeAng = Math.atan2(dy, horizLen);
+      const railH = 0.94;
+
+      const rg = new THREE.Group();
+      rg.position.set(x0, y0, z0);
+      rg.rotation.y = yaw;
+
+      // Glossy black rounded top handrail + yellow upper/lower lattice rails
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(fullLen + 0.08, 0.055, 0.065), blackHandrailMat);
+      topBar.position.set(horizLen * 0.5, dy * 0.5 + railH, 0);
+      topBar.rotation.z = slopeAng;
+      const yTop = new THREE.Mesh(new THREE.BoxGeometry(fullLen, 0.032, 0.032), yellowRailMat);
+      yTop.position.set(horizLen * 0.5, dy * 0.5 + railH - 0.08, 0);
+      yTop.rotation.z = slopeAng;
+      const yBot = new THREE.Mesh(new THREE.BoxGeometry(fullLen, 0.032, 0.032), yellowRailMat);
+      yBot.position.set(horizLen * 0.5, dy * 0.5 + 0.14, 0);
+      yBot.rotation.z = slopeAng;
+      rg.add(topBar, yTop, yBot);
+
+      // Black vertical newel posts at start, mid & end
+      for (const t of [0, 0.5, 1]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, railH + 0.12, 0.05), blackHandrailMat);
+        post.position.set(horizLen * t, dy * t + railH * 0.5, 0);
+        rg.add(post);
+      }
+
+      // Criss-crossing lime-yellow X-lattice diagonal balusters! (Exact Photos 3 & 10!)
+      const bays = Math.max(2, Math.round(horizLen / 0.34));
+      const bayW = horizLen / bays;
+      const bayH = railH - 0.22;
+      const diagLen = Math.hypot(bayW, bayH);
+      const diagAng = Math.atan2(bayH, bayW);
+      for (let b = 0; b < bays; b++) {
+        const bx = (b + 0.5) * bayW;
+        const by = ((b + 0.5) / bays) * dy + 0.14 + bayH * 0.5;
+        const d1 = new THREE.Mesh(new THREE.BoxGeometry(diagLen, 0.024, 0.024), yellowRailMat);
+        d1.position.set(bx, by, 0);
+        d1.rotation.z = diagAng;
+        const d2 = new THREE.Mesh(new THREE.BoxGeometry(diagLen, 0.024, 0.024), yellowRailMat);
+        d2.position.set(bx, by, 0);
+        d2.rotation.z = -diagAng;
+        rg.add(d1, d2);
+      }
+      g.add(rg);
+    };
+
+    // Main staircase yellow X-lattice railing along z = 8.32
+    buildYellowXLatticeRailing(xStart, 1.34, 8.32, xEnd, 4.22, 8.32);
+
+    // --- F) 1ST FLOOR LANDING (PLANTA 1, y = 4.22m — exact Photos 2, 3 & 4!) ---
+    // Terrazzo floor top finish on 1st floor landing (gallery z = 6.38..8.22 + top of stairs x = -2.40..-1.00, z = 8.22..9.80)
+    addBox(4.78, 0.04, 1.86, 0, 4.22, 7.30, terrazzoFloorMat);
+    addBox(1.42, 0.04, 1.62, -1.70, 4.22, 9.00, terrazzoFloorMat);
+    // Grey terrazzo skirting baseboard along the 1st-floor landing walls
+    addBox(4.78, 0.14, 0.04, 0, 4.29, 6.41, mat(0x9a9c95, 0.72));
+    addBox(0.04, 0.14, 3.45, -2.35, 4.29, 8.10, mat(0x9a9c95, 0.72));
+
+    // Yellow X-lattice guardrail along the 1st-floor gallery edge overlooking the stairwell (x = -1.00 .. +2.25, z = 8.22)!
+    buildYellowXLatticeRailing(-1.00, 4.22, 8.22, 2.25, 4.22, 8.22);
+
+    // 2nd-Floor visual stair flight continuing upward along the 1st-floor landing (Photo 3 foreground!)
+    buildYellowXLatticeRailing(2.20, 4.22, 8.46, -1.75, 7.10, 8.46);
+    for (let i = 0; i < 14; i++) {
+      const sx = 2.15 - (i + 0.5) * 0.27;
+      const sy = 4.22 + (i + 1) * 0.20;
+      addBox(0.28, 0.14, 1.15, sx, sy - 0.07, 9.18, stepTerrazzoMat);
+    }
+
+    // 1) USER'S HOME DOOR: "1º 1ª" ON THE LEFT OF THE 1ST FLOOR LANDING (x = -0.95, z = 6.42 — exact Photos 2, 3 & 4!)
+    {
+      const d1 = new THREE.Group();
+      d1.position.set(-0.95, 4.24, 6.42);
+      // Olive-green painted door frame surround
+      const fL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.12, 0.10), oliveFrameMat);
+      fL.position.set(-0.48, 1.06, 0);
+      const fR = fL.clone();
+      fR.position.x = 0.48;
+      const fT = new THREE.Mesh(new THREE.BoxGeometry(1.07, 0.11, 0.10), oliveFrameMat);
+      fT.position.set(0, 2.12, 0);
+      // Warm honey-varnished wooden door leaf
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.86, 2.06, 0.06), woodDoorMat);
+      leaf.position.set(0, 1.03, -0.01);
+      // Decorative red ribbon cross taped across the 1º 1ª door (exact Photos 2 & 4!)
+      const ribMat = mat(0xdc2626, 0.45);
+      const ribV = new THREE.Mesh(new THREE.BoxGeometry(0.065, 2.02, 0.015), ribMat);
+      ribV.position.set(0, 1.03, 0.026);
+      const ribH = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.065, 0.015), ribMat);
+      ribH.position.set(0, 1.12, 0.026);
+      // Dark center doorknob + brass peephole + subtle "1º 1ª" plaque
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 10), blackHandrailMat);
+      knob.position.set(0, 1.02, 0.055);
+      const peep = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.02, 8), mat(0x27272a, 0.3, { metalness: 0.8 }));
+      peep.rotation.x = Math.PI / 2;
+      peep.position.set(0, 1.56, 0.03);
+      // Patterned brown doormat ("felpudo") right in front of 1º 1ª (Photos 3 & 4!)
+      const matMesh = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.02, 0.44), mat(0x7c5333, 0.96));
+      matMesh.position.set(0, 0.01, 0.30);
+      d1.add(fL, fR, fT, leaf, ribV, ribH, knob, peep, matMesh);
+      g.add(d1);
+    }
+
+    // White light switch ("interruptor") between 1º 1ª and 1º 2ª (Photo 3!)
+    addBox(0.09, 0.09, 0.025, 0.02, 5.42, 6.42, whiteMat);
+
+    // 2) NEIGHBOR'S DOOR: "1º 2ª" RIGHT NEXT TO 1º 1ª (x = +0.92, z = 6.42 — exact Photo 3!)
+    {
+      const d2 = new THREE.Group();
+      d2.position.set(0.92, 4.24, 6.42);
+      const fL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.12, 0.10), oliveFrameMat);
+      fL.position.set(-0.48, 1.06, 0);
+      const fR = fL.clone();
+      fR.position.x = 0.48;
+      const fT = new THREE.Mesh(new THREE.BoxGeometry(1.07, 0.11, 0.10), oliveFrameMat);
+      fT.position.set(0, 2.12, 0);
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.86, 2.06, 0.06), mat(0x7d4528, 0.55));
+      leaf.position.set(0, 1.03, -0.01);
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), steelMat);
+      knob.position.set(0, 1.02, 0.055);
+      d2.add(fL, fR, fT, leaf, knob);
+      g.add(d2);
+    }
+
+    // 3) TWO TALL TRANSLUCENT GLASS-BLOCK WINDOWS ("PAVÉS DE VIDRIO") ON THE 1ST-FLOOR END WALL (x = -2.35 — Photo 4!)
+    {
+      const pavesMat = new THREE.MeshStandardMaterial({
+        map: this._createGlassBlockTexture(),
+        emissive: new THREE.Color(0xcbdcf0),
+        emissiveIntensity: 0.42,
+        roughness: 0.25,
+      });
+      for (const pz of [7.15, 8.35]) {
+        addBox(0.06, 1.65, 0.78, -2.35, 5.75, pz, pavesMat);
+      }
+    }
+
+    // 4) RED FIRE EXTINGUISHER ("EXTINTOR ROJO") AT THE 1ST-FLOOR RAILING CORNER (x = -1.06, z = 8.10 — Photo 4 right!)
+    {
+      const extG = new THREE.Group();
+      extG.position.set(-1.14, 5.05, 8.16);
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.46, 12), mat(0xdc2626, 0.35, { metalness: 0.25 }));
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.08, 8), blackHandrailMat);
+      head.position.y = 0.26;
+      extG.add(cyl, head);
+      g.add(extG);
+    }
+
+    // 5) 1st-floor glowing round wall sconce + warm PointLight (Photo 3!)
+    const f1Sconce = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.06, 16), sconceMat);
+    f1Sconce.rotation.x = Math.PI / 2;
+    f1Sconce.position.set(0.02, 6.42, 6.42);
+    g.add(f1Sconce);
+    const f1Light = new THREE.PointLight(0xfff6dd, 1.85, 11.0, 1.6);
+    f1Light.position.set(-0.2, 6.45, 7.6);
+    g.add(f1Light);
+
+    // --- G) REPLACE SOLID CATASTRO COLLIDER 6802802DG3060S WITH PRECISION HOLLOW PORTAL WALL COLLIDERS! ---
+    if (this.collision) {
+      this.collision.removeBuildingsByRef('6802802DG3060S');
+      const addLocalRectCol = (id, lx0, lx1, lz0, lz1) => {
+        const s0 = this.bldgOrigin.sMid + lx0;
+        const s1 = this.bldgOrigin.sMid + lx1;
+        const e0 = this.bldgOrigin.eFront - lz0;
+        const e1 = this.bldgOrigin.eFront - lz1;
+        this.collision.addPolyCollider(id, [
+          this.toWorld(s0, e0),
+          this.toWorld(s1, e0),
+          this.toWorld(s1, e1),
+          this.toWorld(s0, e1),
+        ]);
+      };
+      // Outer solid building wings leaving the interior portal & stairwell shaft 100% open & walkable!
+      addLocalRectCol('monturiol9_wing_n', -10.3, px - 2.38, 0.0, 20.2);
+      addLocalRectCol('monturiol9_wing_s', px + 2.38, 10.3, 0.0, 20.2);
+      addLocalRectCol('monturiol9_wing_back', px - 2.38, px + 2.38, 9.76, 20.2);
+      // Front facade wall flanking the 1.76m open portal doorway
+      addLocalRectCol('monturiol9_front_n', px - 2.38, px - 0.88, -0.12, 0.30);
+      addLocalRectCol('monturiol9_front_s', px + 0.88, px + 2.38, -0.12, 0.30);
+      // Inner vestibule walls (z = 0.30 .. 6.42)
+      addLocalRectCol('monturiol9_vest_n', px - 2.38, px - 1.66, 0.30, 6.42);
+      addLocalRectCol('monturiol9_vest_s', px + 1.66, px + 2.38, 0.30, 6.42);
+    }
+  }
+
+  _worldToBldgLocal(wx, wz) {
+    if (!this.bldgOrigin) return null;
+    const dx = wx - this.bldgOrigin.cx;
+    const dz = wz - this.bldgOrigin.cz;
+    const lx = dx * this.ux + dz * this.uz;
+    const lz = -(dx * this.ex + dz * this.ez);
+    return { rx: lx - this.portalX, lz };
+  }
+
+  isInsidePortal(wx, wz) {
+    const loc = this._worldToBldgLocal(wx, wz);
+    if (!loc) return false;
+    return loc.rx >= -2.5 && loc.rx <= 2.5 && loc.lz >= 0.05 && loc.lz <= 9.85;
+  }
+
+  /**
+   * Returns exact walkable interior floor/stair Y inside Portal Passatge Monturiol nº 9,
+   * or null if the player is outside the building.
+   */
+  getInteriorFloorY(wx, wz, curY) {
+    const loc = this._worldToBldgLocal(wx, wz);
+    if (!loc) return null;
+    const { rx, lz } = loc;
+    if (rx < -2.55 || rx > 2.55 || lz < -0.35 || lz > 9.9) return null;
+    const baseY = this.bldgOrigin.baseY;
+
+    // 1) Main 16-step staircase flight (z = 8.20 .. 9.85, climbs from left rx=+2.20 to right rx=-1.90)
+    if (lz >= 8.20) {
+      const t = Math.max(0, Math.min(1, (2.20 - rx) / 4.10));
+      return baseY + 1.34 + t * 2.88;
+    }
+    // 2) 1st-Floor Landing (Planta 1, 1º 1ª) vs Ground Mezzanine (z = 6.35 .. 8.20)
+    if (lz >= 6.35) {
+      return curY > baseY + 2.85 ? baseY + 4.24 : baseY + 1.34;
+    }
+    // 3) 7 wide lobby terrazzo steps (z = 4.25 .. 6.35)
+    if (lz >= 4.25) {
+      const t = Math.max(0, Math.min(1, (lz - 4.25) / 2.10));
+      return baseY + 0.08 + t * 1.26;
+    }
+    // 4) Ground vestibule & threshold (z = -0.35 .. 4.25)
+    return baseY + 0.08;
+  }
+
+  /**
+   * Smoothly swings the ornate iron portal door of nº 9 open when the player approaches!
+   */
+  update(_time, playerPos) {
+    if (!this.portalDoorPivot || !this.portalDoorWorldPos) return;
+    let targetAngle = 0;
+    if (playerPos) {
+      const dist = Math.hypot(
+        playerPos.x - this.portalDoorWorldPos.x,
+        playerPos.z - this.portalDoorWorldPos.z
+      );
+      if (dist < 2.35 && Math.abs(playerPos.y - this.portalDoorWorldPos.y) < 1.6) {
+        targetAngle = -1.52; // swings ~87 deg smoothly inward (+Z) against the right lobby wall!
+      }
+    }
+    this.portalDoorAngle += (targetAngle - this.portalDoorAngle) * 0.14;
+    this.portalDoorPivot.rotation.y = this.portalDoorAngle;
+  }
+
+  _createTerrazzoTexture(repX = 3, repY = 3) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#c5bfb5';
+    ctx.fillRect(0, 0, 256, 256);
+    // Subtle 30x30cm Catalan terrazzo tile grout lines
+    ctx.strokeStyle = 'rgba(90, 86, 78, 0.25)';
+    ctx.lineWidth = 2;
+    for (let g = 0; g <= 256; g += 64) {
+      ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, 256); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(256, g); ctx.stroke();
+    }
+    // Dense classic speckled grey/dark-brown/cream marble chips (exact Photos 3, 5, 6, 9!)
+    const chips = ['#57534e', '#78716c', '#e7e5e4', '#3f3b37', '#a8a29e', '#8c7d6b'];
+    for (let i = 0; i < 620; i++) {
+      ctx.fillStyle = chips[i % chips.length];
+      const x = (i * 47) % 256;
+      const y = (i * 83) % 256;
+      ctx.fillRect(x, y, 2 + (i % 4), 2 + ((i * 3) % 3));
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repX, repY);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  _createWarningSignTexture() {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 170;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, 128, 170);
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.arc(64, 68, 38, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 54px Outfit, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('!', 64, 70);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(22, 124, 84, 8);
+    ctx.fillRect(30, 138, 68, 6);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  _createGlassBlockTexture() {
+    const c = document.createElement('canvas');
+    c.width = 192;
+    c.height = 384;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#d8dee4';
+    ctx.fillRect(0, 0, 192, 384);
+    for (let r = 0; r < 6; r++) {
+      for (let col = 0; col < 3; col++) {
+        const x = col * 64 + 4;
+        const y = r * 64 + 4;
+        const grad = ctx.createLinearGradient(x, y, x + 56, y + 56);
+        grad.addColorStop(0, '#9eb0c2');
+        grad.addColorStop(0.5, '#cbd8e6');
+        grad.addColorStop(1, '#7c8fa3');
+        ctx.fillStyle = grad;
+        ctx.fillRect(x, y, 56, 56);
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 4, y + 4, 48, 48);
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
   }
 }

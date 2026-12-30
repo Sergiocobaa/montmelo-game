@@ -1113,8 +1113,8 @@ export class WorldBuilder {
     this.montserratStreet = new MontserratStreetBuilder(this.scene, this.terrain);
     this.montserratStreet.build();
 
-    // J) PASSATGE DE MONTURIOL + HERO BESPOKE "BLOQUE VERDE Nº 9" (6802802DG3060S)!
-    this.monturiolStreet = new MonturiolStreetBuilder(this.scene, this.terrain);
+    // J) PASSATGE DE MONTURIOL + HERO BESPOKE "BLOQUE VERDE Nº 9" (6802802DG3060S) + WALKABLE PORTAL INTERIOR!
+    this.monturiolStreet = new MonturiolStreetBuilder(this.scene, this.terrain, this.collision);
     this.monturiolStreet.build();
 
     // K) PLAÇA GRAN (Two-level sunken plaza: upper Pompeu Fabra ONCE terrace + lower playground & Josep Llimona!)
@@ -2453,8 +2453,9 @@ export class WorldBuilder {
     }
   }
 
-  update(time) {
+  update(time, playerPos = null) {
     this.poolsPadel?.update(time);
+    this.monturiolStreet?.update(time, playerPos);
     const r = 0.18 + Math.sin(time * 1.8) * 0.04;
     for (const m of this.waterMeshes) {
       m.material.roughness = r;

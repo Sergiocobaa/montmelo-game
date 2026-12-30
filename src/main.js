@@ -98,6 +98,7 @@ async function init() {
     await worldBuilder.build((p, msg) => setProgress(p, msg));
 
     const player = new PlayerController(engine.scene, engine.camera, canvas, collision, terrain, vehicles);
+    player.interiorProvider = worldBuilder.monturiolStreet;
     const touchControls = new TouchControls(player, canvas);
     // Spawn on Carrer del Timbaler del Bruc right by BBVA facing the 18m black bench, large water mirror & l'Ajuntament
     player.teleport(8.5, 7.0, 0.96);
@@ -605,7 +606,7 @@ async function init() {
       lastTime = now;
 
       if (!mapOpen && !menuOpen) vehicles.updateTraffic(dt, player);
-      worldBuilder.update(now * 0.001);
+      worldBuilder.update(now * 0.001, player.position);
 
       if (mapOpen) {
         map3d.update(dt, player.position.x, player.position.z, player.getCompassDegrees());

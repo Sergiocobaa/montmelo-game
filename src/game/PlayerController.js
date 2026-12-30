@@ -13,6 +13,7 @@ export class PlayerController {
     this.collision = collisionSystem;
     this.terrain = terrainSystem;
     this.vehicles = vehicles;
+    this.interiorProvider = null;
 
     // Physical state (meters)
     this.position = new THREE.Vector3(0, 0, 0);
@@ -240,6 +241,10 @@ export class PlayerController {
   }
 
   _groundY(x, z) {
+    if (this.interiorProvider) {
+      const ih = this.interiorProvider.getInteriorFloorY(x, z, this.position.y);
+      if (ih !== null) return ih;
+    }
     const base = this.terrain ? this.terrain.getHeightAt(x, z) : 0;
     // Smoothly step up onto the elevated Paseo peatonal (east of Carrer Lluís Companys)
     // Corridor origin: (-224.84, 199.00), ux=0.9158, uz=-0.4016, vx=0.4016, vz=0.9158
@@ -500,14 +505,18 @@ export class PlayerController {
       const targetY = this.position.y + 1.55;
       const targetZ = this.position.z;
 
-      const dist = this.thirdPersonDistance;
+      const inInterior = this.interiorProvider && this.interiorProvider.isInsidePortal(targetX, targetZ);
+      const dist = inInterior ? Math.min(this.thirdPersonDistance, 1.85) : this.thirdPersonDistance;
       const horizDist = Math.cos(-this.pitch) * dist;
-      const vertOffset = Math.sin(-this.pitch) * dist + 0.65;
+      const vertOffset = Math.sin(-this.pitch) * dist + (inInterior ? 0.35 : 0.65);
 
       let camX = targetX + Math.sin(this.yaw) * horizDist;
       let camZ = targetZ + Math.cos(this.yaw) * horizDist;
       const camGround = this._groundY(camX, camZ);
-      let camY = Math.max(camGround + 0.75, targetY + vertOffset);
+      let camY = Math.max(camGround + 0.65, targetY + vertOffset);
+      if (inInterior) {
+        camY = Math.min(camY, this.position.y + 2.38);
+      }
 
       // Step-check camera ray against buildings so camera never clips inside a wall
       for (let t = 0.25; t <= 1.0; t += 0.15) {
