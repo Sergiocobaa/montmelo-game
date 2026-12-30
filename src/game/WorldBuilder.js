@@ -188,6 +188,7 @@ export class WorldBuilder {
         patchBoxes.push({ aMinX: tb.minX, aMaxX: tb.maxX, aMinZ: tb.minZ, aMaxZ: tb.maxZ, step: 1.25 });
       }
 
+      const lawnColor = new THREE.Color(0x578044);
       const cw = w / segs;
       const cd = d / segs;
       const alignedHoles = patchBoxes.map(({ aMinX, aMaxX, aMinZ, aMaxZ, step }) => ({
@@ -224,7 +225,9 @@ export class WorldBuilder {
             const z = hz0 + ((hz1 - hz0) * iz) / nz;
             pPos.push(x, this._h(x, z) - 0.04, z);
             pUv.push((x - minX) / w, 1 - (z - minZ) / d);
-            pCol.push(cMid.r, cMid.g, cMid.b);
+            const onIsland = Math.hypot(x - 144.7, z - 456.9) < 8;
+            const color = onIsland || insideFacility(x, z) ? lawnColor : cMid;
+            pCol.push(color.r, color.g, color.b);
           }
         }
         const pIdx = [];
@@ -1356,7 +1359,7 @@ export class WorldBuilder {
           const nz = dx / segLen;
           const tx = road.pts[i][0] + dx * t - nx * offset;
           const tz = road.pts[i][1] + dz * t - nz * offset;
-          if (!this.collision.isInsideAnyBuilding(tx, tz, 2.0)) {
+          if (Math.hypot(tx - 144.7, tz - 456.9) > 20 && !this.collision.isInsideAnyBuilding(tx, tz, 2.0)) {
             treePositions.push([tx, tz, 0.92]);
           }
           d += spacing;
@@ -2169,6 +2172,31 @@ export class WorldBuilder {
       const p1x = ax - nx, p1z = az - nz;
       const p2x = bx - nx, p2z = bz - nz;
       const p3x = bx + nx, p3z = bz + nz;
+
+      // In the surveyed enclosure the road curves across a steep bank. Sample
+      // both dimensions so the wider pavement cannot cut through the asphalt.
+      if (ax > 95 && ax < 295 && az > 295 && az < 490) {
+        const across = Math.ceil(width / 0.9);
+        const along = Math.ceil((len + 1.4) / 0.9);
+        for (let row = 0; row <= along; row++) {
+          const t = row / along;
+          for (let col = 0; col <= across; col++) {
+            const side = 1 - 2 * col / across;
+            const x = ax + (bx - ax) * t + nx * side;
+            const z = az + (bz - az) * t + nz * side;
+            positions.push(x, this._h(x, z) + yOffset, z);
+            uvs.push(width * col / across, dist + len * t);
+            if (row < along && col < across) {
+              const a = vOff + row * (across + 1) + col;
+              const b = a + across + 1;
+              indices.push(a, b + 1, a + 1, a, b, b + 1);
+            }
+          }
+        }
+        vOff += (along + 1) * (across + 1);
+        dist += len;
+        continue;
+      }
 
       positions.push(
         p0x, this._h(p0x, p0z) + yOffset, p0z,

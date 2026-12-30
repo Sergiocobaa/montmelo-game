@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   POOLS, PADEL_COURTS, POOL_TERRACE_Y, COURT_TERRACE_Y,
-  POOL_ANGLE, COURT_ANGLE, FACILITY_BOUNDARY, insideFacility,
+  POOL_ANGLE, COURT_ANGLE, FACILITY_BOUNDARY,
 } from './PoolsPadelLayout.js';
 
 /** Municipal pools and five padel courts, positioned from OSM and the supplied photographs. */
@@ -113,20 +113,6 @@ export class PoolsPadelBuilder {
 
   buildGroundAndBoundary() {
     const m = this.materials;
-    // Small draped lawn triangles follow both terraces and the slope between them.
-    const verts = [];
-    for (let x = 128; x < 249; x += 1) {
-      for (let z = 300; z < 445; z += 1) {
-        if (!insideFacility(x + 0.5, z + 0.5)) continue;
-        for (const [dx, dz] of [[0, 0], [0, 1], [1, 0], [1, 0], [0, 1], [1, 1]]) {
-          verts.push(x + dx, this.terrain.getHeightAt(x + dx, z + dz) + 0.06, z + dz);
-        }
-      }
-    }
-    const lawn = new THREE.BufferGeometry();
-    lawn.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-    lawn.computeVertexNormals();
-    this.add(lawn, m.grass, this.frame(0, 0, 0));
     for (let edge = 0; edge < FACILITY_BOUNDARY.length; edge++) {
       const a = FACILITY_BOUNDARY[edge];
       const b = FACILITY_BOUNDARY[(edge + 1) % FACILITY_BOUNDARY.length];
@@ -148,7 +134,7 @@ export class PoolsPadelBuilder {
 
   buildSeparationFence() {
     // The opening meets the pedestrian path between the pool lawn and the courts.
-    const points = [[145.6, 407], [160, 405.6], [164, 404.9], [168, 404.1], [238.2, 392.6]];
+    const points = [[142.1, 410], [160, 407], [164, 406], [168, 405], [237.8, 393]];
     for (let edge = 0; edge < points.length - 1; edge++) {
       if (edge === 2) continue;
       const [ax, az] = points[edge];
