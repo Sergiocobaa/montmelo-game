@@ -1,4 +1,18 @@
-import { poolTerraceWeight, courtTerraceWeight, surveyedHeight, POOL_TERRACE_Y, COURT_TERRACE_Y } from './landmarks/PoolsPadelLayout.js';
+import { poolTerraceWeight, courtTerraceWeight, POOL_TERRACE_Y, COURT_TERRACE_Y } from './landmarks/PoolsPadelLayout.js';
+
+import { sampleSurvey } from './ElevationSurvey.js';
+import padelSurvey from './landmarks/padel-mdt2.json' with { type: 'json' };
+import hillSurvey from './turo-mdt2.json' with { type: 'json' };
+
+export const hillBounds = {
+  minX: hillSurvey.x0, maxX: hillSurvey.x0 + (hillSurvey.cols - 1) * hillSurvey.step,
+  minZ: hillSurvey.z0, maxZ: hillSurvey.z0 + (hillSurvey.rows - 1) * hillSurvey.step,
+  step: hillSurvey.step,
+};
+
+export function onHill(x, z) {
+  return x >= hillBounds.minX && x <= hillBounds.maxX && z >= hillBounds.minZ && z <= hillBounds.maxZ;
+}
 
 /**
  * Continuous 1:1 terrain elevation query engine backed by real Montmeló DEM data (AWS Terrarium z15).
@@ -222,6 +236,8 @@ export class TerrainSystem {
     const raw =
       (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
 
+    if (onHill(x, z)) return sampleSurvey(hillSurvey, x, z, raw, this.originAltitude);
+
     // Smooth engineered level pad for the Estació de Montmeló concrete deck (la losa)
     // Removes satellite DEM roof/tree noise so Carrer Navarra, the West Plaza, the Station,
     // Cafeteria terrace, Carrer Primer de Maig, and Carrer Lluís Companys sit 100% flush!
@@ -240,7 +256,7 @@ export class TerrainSystem {
     if (fbw > 0) return this.footballPadY * fbw + raw * (1 - fbw);
 
     if (x > 93 && x < 292 && z > 293 && z < 492) {
-      const measured = surveyedHeight(x, z, raw, this.originAltitude);
+      const measured = sampleSurvey(padelSurvey, x, z, raw, this.originAltitude);
       if (x < 140 || x > 228 || z < 345 || z > 441) return measured;
       const court = courtTerraceWeight(x, z);
       if (court > 0) return measured + (COURT_TERRACE_Y - measured) * court;

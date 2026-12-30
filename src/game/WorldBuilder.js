@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { hillBounds, onHill } from './TerrainSystem.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { StationPaseoBuilder } from './landmarks/StationPaseoBuilder.js';
 import { QuintanaPlazaBuilder } from './landmarks/QuintanaPlazaBuilder.js';
@@ -165,7 +166,8 @@ export class WorldBuilder {
 
     // --- High-resolution terrain patches (1.5m grid) for sunken Estació Jove & sunken Plaça Gran ---
     if (this.terrain && (this.terrain.pit || this.terrain.placaGranBounds)) {
-      const patchBoxes = [];
+      const patchBoxes = [{ aMinX: hillBounds.minX, aMaxX: hillBounds.maxX,
+        aMinZ: hillBounds.minZ, aMaxZ: hillBounds.maxZ, step: hillBounds.step }];
       if (this.terrain.pit) {
         const pb = this.terrain.pitBounds || this.terrain.pit;
         let aMinX = Infinity, aMaxX = -Infinity, aMinZ = Infinity, aMaxZ = -Infinity;
@@ -2175,9 +2177,11 @@ export class WorldBuilder {
 
       // In the surveyed enclosure the road curves across a steep bank. Sample
       // both dimensions so the wider pavement cannot cut through the asphalt.
-      if (ax > 95 && ax < 295 && az > 295 && az < 490) {
-        const across = Math.ceil(width / 0.9);
-        const along = Math.ceil((len + 1.4) / 0.9);
+      const nearPadel = ax > 95 && ax < 295 && az > 295 && az < 490;
+      if (nearPadel || onHill(ax, az) || onHill(bx, bz)) {
+        const step = nearPadel ? 0.9 : hillBounds.step / 2;
+        const across = Math.ceil(width / step);
+        const along = Math.ceil((len + 1.4) / step);
         for (let row = 0; row <= along; row++) {
           const t = row / along;
           for (let col = 0; col <= across; col++) {
