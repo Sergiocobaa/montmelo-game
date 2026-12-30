@@ -33,6 +33,7 @@ body,
 }
 
 #game-canvas {
+  touch-action: none;
   display: block;
   width: 100%;
   height: 100%;
@@ -1004,4 +1005,165 @@ body,
   .hud-icon-btn span {
     display: none;
   }
+}
+
+.touch-instructions,
+#touch-controls {
+  display: none;
+}
+
+.touch-device .touch-instructions {
+  display: block;
+  margin-top: 18px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.touch-device .controls-grid { display: none; }
+
+.touch-device #touch-controls {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 21;
+  pointer-events: none;
+}
+
+#touch-stick,
+.touch-actions button {
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#touch-stick {
+  position: absolute;
+  left: max(22px, env(safe-area-inset-left));
+  bottom: max(24px, env(safe-area-inset-bottom));
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  background: rgba(10, 14, 22, 0.4);
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  display: grid;
+  place-items: center;
+}
+
+#touch-stick-knob {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: rgba(245, 247, 251, 0.55);
+  box-shadow: 0 3px 14px #0005;
+  pointer-events: none;
+}
+
+.touch-actions {
+  position: absolute;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(28px, env(safe-area-inset-bottom));
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+}
+
+.touch-actions button {
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  background: var(--bg-glass);
+  border: 1px solid var(--border-strong);
+  color: var(--text-main);
+  font: 600 14px 'Outfit', sans-serif;
+}
+
+.touch-actions #touch-jump { margin-bottom: 48px; }
+.touch-actions button:active,
+.touch-actions button.active { background: var(--accent); }
+
+.touch-device .hud-bottom-left {
+  top: calc(env(safe-area-inset-top) + 76px);
+  bottom: auto;
+  left: max(12px, env(safe-area-inset-left));
+  max-width: 185px;
+}
+
+.touch-device .minimap-frame { width: 160px; height: 98px; }
+.touch-device #minimap-canvas { width: 160px; height: 96px; }
+.touch-device .minimap-key,
+.touch-device .minimap-coords { display: none; }
+.touch-device .radar-header { padding: 8px; }
+.touch-device .loc-street { font-size: 13px; }
+.touch-device .loc-meta { font-size: 10px; flex-wrap: wrap; }
+.touch-device .hud-top-right {
+  top: calc(env(safe-area-inset-top) + 12px);
+  right: max(12px, env(safe-area-inset-right));
+}
+.touch-device .hud-icon-btn { min-width: 44px; min-height: 44px; justify-content: center; }
+.touch-device .hud-icon-btn span { display: none; }
+.touch-device #btn-roads-p2 { display: none; }
+.touch-device .compass-bar { top: calc(env(safe-area-inset-top) + 60px); }
+.touch-device .hud-bottom-right {
+  bottom: calc(env(safe-area-inset-bottom) + 182px);
+  right: max(12px, env(safe-area-inset-right));
+}
+.touch-device .poi-drawer { width: min(280px, 85vw); max-height: 45dvh; }
+.touch-device .poi-chips { overflow-y: auto; }
+.touch-device .toast { bottom: 185px; width: max-content; max-width: 85vw; text-align: center; }
+.touch-device .map3d-overlay { touch-action: none; }
+
+@media (max-width: 1024px) {
+  .overlay {
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+  .menu-card, .loading-card { padding: 24px 20px; max-height: 95dvh; overflow-y: auto; }
+  .menu-card h2, .loading-card h1 { font-size: clamp(30px, 8vw, 46px); }
+  .menu-desc, .subtitle { font-size: 14px; }
+  .menu-actions { flex-direction: column; }
+  .menu-actions button { min-height: 48px; }
+  .map3d-topbar {
+    top: calc(env(safe-area-inset-top) + 8px);
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    padding: 8px;
+    flex-wrap: wrap;
+  }
+  .map3d-brand { min-width: 0; width: 100%; }
+  .map3d-cursor-info { min-width: 0; }
+  .map3d-cursor-info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .map3d-cursor-info span, #btn-map3d-roads, .map3d-btn kbd { display: none; }
+  .map3d-controls { flex-wrap: wrap; gap: 5px; }
+  .map3d-btn { min-height: 44px; padding: 8px; font-size: 12px; }
+  .map3d-btn.icon-sq { width: 44px; height: 44px; }
+  .map3d-sidebar {
+    display: flex;
+    top: auto;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    width: auto;
+    max-height: 25dvh;
+    padding: 8px;
+  }
+  .map3d-search-wrap input { font-size: 16px; }
+  .map3d-poi-list { flex-direction: row; overflow-x: auto; flex-shrink: 0; }
+  .poi-list-item { min-width: 170px; min-height: 48px; }
+  .poi-list-item span, .map3d-phase2-foot { display: none; }
+}
+
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 540px) {
+  .touch-device .minimap-frame { display: none; }
+  .touch-device .hud-bottom-left { top: 12px; }
+  .touch-device .compass-bar { top: 18px; }
+  .touch-device .hud-bottom-right { bottom: 170px; }
+  .touch-device .menu-card { padding: 16px 24px; }
+  .touch-device .menu-card h2 { font-size: 30px; }
+  .touch-device .menu-desc { margin-bottom: 12px; }
+  .touch-device .menu-actions { flex-direction: row; }
+  .touch-device .touch-instructions { margin-top: 10px; }
+  .map3d-topbar { flex-wrap: nowrap; }
+  .map3d-brand { width: auto; }
+  .map3d-sidebar { max-width: 340px; max-height: 30dvh; }
 }

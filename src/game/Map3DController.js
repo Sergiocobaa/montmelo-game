@@ -155,6 +155,7 @@ export class Map3DController {
 
   close() {
     this.active = false;
+    this.touchGesture = null;
     this.dragging = null;
     this.cursorGroup.visible = false;
     this.engine.setMapVisualMode(false);
@@ -207,6 +208,7 @@ export class Map3DController {
 
   _bindEvents() {
     const hitTarget = this.overlayEl;
+    this._bindTouchEvents();
 
     hitTarget.addEventListener(
       'wheel',
@@ -313,6 +315,70 @@ export class Map3DController {
         }
       }
     });
+  }
+
+  _bindTouchEvents() {
+    const surface = this.overlayEl;
+    const snapshot = (touches) => {
+      const a = touches[0];
+      const b = touches[1] || a;
+      return {
+        x: (a.clientX + b.clientX) / 2,
+        y: (a.clientY + b.clientY) / 2,
+        distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+        count: touches.length,
+      };
+    };
+    surface.addEventListener('touchstart', (event) => {
+      if (!this.active || event.target.closest('.map3d-ui-interactive, .map3d-poi-pin')) return;
+      event.preventDefault();
+      const next = snapshot(event.touches);
+      this.touchGesture = {
+        ...next,
+        startX: next.x,
+        startY: next.y,
+        moved: event.touches.length > 1 || Boolean(this.touchGesture?.moved),
+      };
+    }, { passive: false });
+    surface.addEventListener('touchmove', (event) => {
+      const previous = this.touchGesture;
+      if (!this.active || !previous) return;
+      event.preventDefault();
+      const next = snapshot(event.touches);
+      if (next.count === previous.count) {
+        const dx = next.x - previous.x;
+        const dy = next.y - previous.y;
+        const scale = this.curDistance * 0.00145;
+        this.target.x += (-dx * Math.cos(this.curYaw) - dy * Math.sin(this.curYaw)) * scale;
+        this.target.z += (dx * Math.sin(this.curYaw) - dy * Math.cos(this.curYaw)) * scale;
+        this._clampTarget();
+        if (next.count > 1 && previous.distance > 0 && next.distance > 0) {
+          this.zoomBy(previous.distance / next.distance);
+        }
+      }
+      const moved = previous.moved || next.count > 1 ||
+        Math.hypot(next.x - previous.startX, next.y - previous.startY) > 8;
+      this.touchGesture = { ...previous, ...next, moved };
+    }, { passive: false });
+    surface.addEventListener('touchend', (event) => {
+      const previous = this.touchGesture;
+      if (!previous) return;
+      event.preventDefault();
+      if (event.touches.length) {
+        this.touchGesture = { ...previous, ...snapshot(event.touches), moved: true };
+        return;
+      }
+      this.touchGesture = null;
+      if (!this.active || previous.moved) return;
+      const touch = event.changedTouches[0];
+      const world = this._screenToWorld(touch.clientX, touch.clientY);
+      if (world) {
+        const loc = this.vehicles.getLocationInfo(world.x, world.z);
+        this.onTeleport(world.x, world.z, loc.street || 'punto seleccionado', null);
+      }
+    }, { passive: false });
+    surface.addEventListener('touchcancel', () => { this.touchGesture = null; });
+    window.addEventListener('blur', () => { this.touchGesture = null; });
   }
 
   update(dt, playerX, playerZ, compassDeg) {

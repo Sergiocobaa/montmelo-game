@@ -6,6 +6,10 @@ import { PlayerController } from './game/PlayerController.js';
 import { VehicleSystemStub } from './game/VehicleSystemStub.js';
 import { Minimap } from './game/Minimap.js';
 import { Map3DController } from './game/Map3DController.js';
+import { TouchControls } from './game/TouchControls.js';
+
+const touchDevice = window.matchMedia('(any-pointer: coarse)').matches;
+document.documentElement.classList.toggle('touch-device', touchDevice);
 
 const ui = {
   loadingScreen: document.getElementById('loading-screen'),
@@ -93,6 +97,7 @@ async function init() {
     await worldBuilder.build((p, msg) => setProgress(p, msg));
 
     const player = new PlayerController(engine.scene, engine.camera, canvas, collision, terrain);
+    const touchControls = new TouchControls(player, canvas);
     // Spawn on Carrer del Timbaler del Bruc right by BBVA facing the 18m black bench, large water mirror & l'Ajuntament
     player.teleport(8.5, 7.0, 0.96);
     engine.applyTimePreset(0, worldBuilder);
@@ -119,6 +124,7 @@ async function init() {
       ui.menuOverlay.classList.add('hidden');
       ui.hud.classList.remove('hidden');
       player.setEnabled(true);
+      touchControls.setEnabled(touchDevice);
     };
 
     const openMenu = () => {
@@ -131,6 +137,7 @@ async function init() {
       ui.menuOverlay.classList.remove('hidden');
       ui.btnPlay.textContent = gameStarted ? 'Continuar explorando' : 'Entrar a Montmeló';
       player.setEnabled(false);
+      touchControls.setEnabled(false);
     };
 
     const setMapOpen = (open) => {
@@ -141,12 +148,14 @@ async function init() {
         ui.menuOverlay.classList.add('hidden');
         ui.hud.classList.add('hidden');
         player.setEnabled(false);
+        touchControls.setEnabled(false);
         map3d.open(player.position.x, player.position.z, player.getCompassDegrees());
       } else {
         map3d.close();
         if (gameStarted) {
           ui.hud.classList.remove('hidden');
           player.setEnabled(true);
+          touchControls.setEnabled(touchDevice);
         } else {
           openMenu();
         }

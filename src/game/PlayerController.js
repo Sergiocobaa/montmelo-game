@@ -29,6 +29,7 @@ export class PlayerController {
 
     // Input state
     this.keys = new Set();
+    this.touchInput = { forward: 0, right: 0, sprint: false };
     this.isPointerLocked = false;
     this.isDragging = false;
     this.lastMouse = { x: 0, y: 0 };
@@ -201,11 +202,33 @@ export class PlayerController {
     this.enabled = flag;
     if (!flag) {
       this.keys.clear();
+      this.resetTouchInput();
+      this.velocity.set(0, 0, 0);
+      this.currentSpeed = 0;
       this.isDragging = false;
       if (this.isPointerLocked && document.exitPointerLock) {
         document.exitPointerLock();
       }
     }
+  }
+
+  resetTouchInput() {
+    this.touchInput.forward = 0;
+    this.touchInput.right = 0;
+    this.touchInput.sprint = false;
+  }
+
+  jump() {
+    if (!this.enabled || !this.grounded) return;
+    this.verticalVel = 5.6;
+    this.grounded = false;
+  }
+
+  look(dx, dy) {
+    if (!this.enabled) return;
+    this.yaw -= dx * 0.004;
+    this.pitch -= dy * 0.004;
+    this._clampPitch();
   }
 
   toggleCameraMode() {
@@ -346,8 +369,8 @@ export class PlayerController {
     if (this.keys.has('ArrowRight') || this.keys.has('KeyE')) this.yaw -= turnSpeed * dt;
 
     // Movement input relative to camera yaw
-    let forward = 0;
-    let right = 0;
+    let forward = this.touchInput.forward;
+    let right = this.touchInput.right;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) forward += 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) forward -= 1;
     if (this.keys.has('KeyD')) right += 1;
@@ -357,7 +380,7 @@ export class PlayerController {
     // - Alt: 1.6 m/s (~5.8 km/h) true real-world 1:1 strolling pace
     // - Default: 4.5 m/s (~16 km/h) snappy town exploration walk
     // - Shift: 10.5 m/s (~38 km/h) fast sprint to cross Montmeló quickly
-    const targetSpeed = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')
+    const targetSpeed = this.touchInput.sprint || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')
       ? 10.5
       : this.keys.has('AltLeft') || this.keys.has('AltRight')
         ? 1.6
@@ -371,8 +394,9 @@ export class PlayerController {
     const len = Math.hypot(moveX, moveZ);
 
     if (len > 0.001) {
-      moveX = (moveX / len) * targetSpeed;
-      moveZ = (moveZ / len) * targetSpeed;
+      const speed = targetSpeed * Math.min(1, len);
+      moveX = (moveX / len) * speed;
+      moveZ = (moveZ / len) * speed;
     } else {
       moveX = 0;
       moveZ = 0;

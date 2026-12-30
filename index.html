@@ -2,7 +2,7 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Montmeló 3D — Escala Real 1:1</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -51,6 +51,7 @@
             <button id="btn-play" class="btn-primary">Entrar a Montmeló</button>
             <button id="btn-open-map-menu" class="btn-secondary">Abrir Mapa 3D</button>
           </div>
+          <p class="touch-instructions">Mueve el joystick izquierdo para caminar y desliza sobre el escenario para mirar. Mantén Correr para ir más rápido.</p>
         </div>
       </div>
 
@@ -133,6 +134,15 @@
       </div>
 
       <!-- FULL-SCREEN INTERACTIVE 3D GTA VI-STYLE MAP OVERLAY -->
+      <div id="touch-controls" class="hidden" aria-label="Controles táctiles">
+        <div id="touch-stick" aria-label="Joystick de movimiento">
+          <span id="touch-stick-knob"></span>
+        </div>
+        <div class="touch-actions">
+          <button id="touch-run" type="button">Correr</button>
+          <button id="touch-jump" type="button">Saltar</button>
+        </div>
+      </div>
       <div id="map3d-overlay" class="map3d-overlay hidden">
         <!-- Subtle tactical edge vignette -->
         <div class="map3d-vignette"></div>

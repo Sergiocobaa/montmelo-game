@@ -69,6 +69,7 @@ const TIME_PRESETS = [
 export class GameEngine {
   constructor(canvas) {
     this.canvas = canvas;
+    this.mobile = window.matchMedia('(pointer: coarse)').matches;
     this.scene = new THREE.Scene();
 
     this.camera = new THREE.PerspectiveCamera(
@@ -80,11 +81,11 @@ export class GameEngine {
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
+      antialias: !this.mobile,
       powerPreference: 'high-performance',
     });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.mobile ? 1.25 : 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -140,8 +141,8 @@ export class GameEngine {
 
     this.sunLight = new THREE.DirectionalLight(0xfff8eb, 2.35);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.width = 2048;
-    this.sunLight.shadow.mapSize.height = 2048;
+    this.sunLight.shadow.mapSize.width = this.mobile ? 1024 : 2048;
+    this.sunLight.shadow.mapSize.height = this.mobile ? 1024 : 2048;
     this.sunLight.shadow.camera.near = 10;
     this.sunLight.shadow.camera.far = 650;
     const d = 135;
