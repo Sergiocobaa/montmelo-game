@@ -13,7 +13,10 @@ import { PlacaGranBuilder } from './landmarks/PlacaGranBuilder.js';
 import { PlacaDeLaVilaBuilder } from './landmarks/PlacaDeLaVilaBuilder.js';
 import { TorretaFootballBuilder } from './landmarks/TorretaFootballBuilder.js';
 import { PoolsPadelBuilder } from './landmarks/PoolsPadelBuilder.js';
+import { InstitutBonpreuBuilder } from './landmarks/InstitutBonpreuBuilder.js';
+import { campsaBuildingIds, ErnestLluchPlazaBuilder } from './landmarks/ErnestLluchPlazaBuilder.js';
 import { insideFacility } from './landmarks/PoolsPadelLayout.js';
+import { CarrerVicBuilder } from './landmarks/CarrerVicBuilder.js';
 
 /**
  * Builds the 1:1 real-scale 3D town of Montmeló draped over real DEM terrain elevation,
@@ -28,6 +31,8 @@ export class WorldBuilder {
     this.data = worldData;
     this.collision = collisionSystem;
     this.terrain = terrainSystem;
+    this.carrerVic = new CarrerVicBuilder(this);
+    if (this.terrain) this.terrain.vicStreetGrade = this.carrerVic.streetGrade.bind(this.carrerVic);
 
     this.nightMaterials = [];
     this.lampBulbMat = null;
@@ -66,6 +71,7 @@ export class WorldBuilder {
     onProgress(0.84, 'Añadiendo Santa Maria, Ajuntament, Estació, señales y árboles...');
     this._buildHeroLandmarks();
     this._buildTreesAndStreetlamps();
+    this.carrerVic.build();
     this._buildBusStopsAndStreetSigns();
     this._buildLandmarkMarkers();
 
@@ -183,8 +189,8 @@ export class WorldBuilder {
         patchBoxes.push({ aMinX, aMaxX, aMinZ, aMaxZ });
       }
       if (this.terrain.placaGranBounds) {
-        const pg = this.terrain.placaGranBounds;
-        patchBoxes.push({ aMinX: pg.minX, aMaxX: pg.maxX, aMinZ: pg.minZ, aMaxZ: pg.maxZ });
+        const pg = this.terrain.civicCentreBounds;
+        patchBoxes.push({ aMinX: pg.minX, aMaxX: pg.maxX, aMinZ: pg.minZ, aMaxZ: pg.maxZ, step: 1.5 });
       }
       if (this.terrain.torretaBounds) {
         const tb = this.terrain.torretaBounds;
@@ -201,6 +207,24 @@ export class WorldBuilder {
         hz1: minZ + Math.ceil((aMaxZ - minZ) / cd) * cd,
         step: step || 1.5,
       }));
+
+      // The extended survey meets Plaça Gran. Keep the finer plaza mesh in the overlap.
+      if (this.terrain.placaGranBounds) {
+        const survey = alignedHoles[0];
+        const plaza = alignedHoles[this.terrain.pit ? 2 : 1];
+        const x0 = Math.max(survey.hx0, plaza.hx0);
+        const x1 = Math.min(survey.hx1, plaza.hx1);
+        const z0 = Math.max(survey.hz0, plaza.hz0);
+        const z1 = Math.min(survey.hz1, plaza.hz1);
+        if (x0 < x1 && z0 < z1) {
+          alignedHoles.splice(0, 1, ...[
+            { ...survey, hz1: z0 },
+            { ...survey, hz0: z1 },
+            { ...survey, hx1: x0, hz0: z0, hz1: z1 },
+            { ...survey, hx0: x1, hz0: z0, hz1: z1 },
+          ].filter(h => h.hx0 < h.hx1 && h.hz0 < h.hz1));
+        }
+      }
 
       // Remove coarse triangles inside every high-res hole
       const oldIdx = terrainGeo.index.array;
@@ -397,7 +421,8 @@ export class WorldBuilder {
       if (plaza.name && /rafael casanova/i.test(plaza.name)) continue;
       // Skip generic flat Plaça Gran rendered as a real two-level sunken plaza by PlacaGranBuilder
       if (plaza.name && /plaça gran/i.test(plaza.name)) continue;
-      const g = this._polygonDrapedGeo(plaza.p, 0.14);
+      const subdivision = plaza.name === 'Plaça de la Vila' ? 5 : 0;
+      const g = this._polygonDrapedGeo(plaza.p, 0.14, subdivision);
       if (g) plazaGeos.push(g);
     }
     if (plazaGeos.length > 0) {
@@ -421,6 +446,7 @@ export class WorldBuilder {
       (x > -355 && x < -202 && z > 21 && z < 142) || // Corts Catalanes and Quintana
       (x > -275 && x < 82 && z > 81 && z < 253) || // Station and La Llosa
       (x > -30 && x < 145 && z > -76 && z < 48) || // Town hall and Plaça Gran
+      Math.hypot(x - 64, z + 78) < 25 || // Continuous asphalt across the Dr. Ferran junctions
       (x > 118 && x < 314 && z > 175 && z < 483); // La Torreta and sports facilities
   }
 
@@ -773,6 +799,7 @@ export class WorldBuilder {
       // Skip generic box at Estació Vella (-104, 136) where our hero historic station stands
       const bcx = (b.bb[0] + b.bb[2]) * 0.5;
       const bcz = (b.bb[1] + b.bb[3]) * 0.5;
+      if (campsaBuildingIds.has(b.id)) continue;
       if (Math.hypot(bcx - -104.3, bcz - 135.8) < 12) continue;
       // Skip generic Catastro box for Can Quintana Masia (7104501) rendered by QuintanaPlazaBuilder
       if (b.ref === '7104501DG3070S') continue;
@@ -780,6 +807,10 @@ export class WorldBuilder {
       if (b.ref === '6904715DG3060S') continue;
       // Skip generic Catastro box for "El Bloque Verde" nº 9 Passatge Monturiol (6802802) — user's bespoke home building!
       if (b.ref === '6802802DG3060S') continue;
+      // Skip generic Catastro boxes for Supermercat Bonpreu (6804105) & Institut Montmeló (6804106) rendered bespoke by InstitutBonpreuBuilder!
+      if (b.ref === '6804105DG3060S' || b.ref === '6804106DG3060S') continue;
+      // Skip generic boxes for CAP Montmeló (7607404) & Hotel Montmeló / El Tapeo (7607802) rendered bespoke by ErnestLluchPlazaBuilder!
+      if (b.ref === '7607404DG3070N' || b.ref === '7607802DG3070N') continue;
       // Skip generic Catastro boxes for l'Ajuntament de Montmeló & modern limestone annex rendered bespoke by PlacaDeLaVilaBuilder!
       if (/^7305401DG3070N_part[12567]$/.test(b.id)) continue;
       // Skip generic Catastro boxes for La Torreta octagonal gatehouse & ivy-draped football clubhouse rendered bespoke by TorretaFootballBuilder!
@@ -804,6 +835,7 @@ export class WorldBuilder {
       const foundationY = minG - 2.6;
       const baseFloorY = maxG;
       const topY = baseFloorY + b.h;
+      this.carrerVic.addFacade(b, baseFloorY);
 
       // Stone plinth / hillside foundation from foundationY to baseFloorY + 0.45m
       const plinth = this._buildWallsBandGeo(b.p, null, foundationY, baseFloorY + 0.42);
@@ -1126,6 +1158,14 @@ export class WorldBuilder {
     this.torretaFootball.build();
     this.poolsPadel = new PoolsPadelBuilder(this.scene, this.terrain, this.collision);
     this.poolsPadel.build();
+
+    // M) INSTITUT MONTMELÓ & SUPERMERCAT BONPREU (Av. del Mil·lenari & C/ Poeta Joan Maragall!)
+    this.institutBonpreu = new InstitutBonpreuBuilder(this.scene, this.terrain, this.collision);
+    this.institutBonpreu.build();
+
+    // N) PLAÇA ERNEST LLUCH: CAP Montmeló, Hotel + El Tapeo, gasolinera Campsa & parc infantil
+    this.ernestLluch = new ErnestLluchPlazaBuilder(this.scene, this.terrain, this.collision);
+    this.ernestLluch.build();
   }
 
   _buildPlacaDeLaVilaProps(x, z) {
@@ -1446,6 +1486,7 @@ export class WorldBuilder {
     const treePositions = [];
     for (const [x, z] of this.data.trees || []) {
       if (insideFacility(x, z)) continue;
+      if (this.carrerVic.covers(x, z)) continue;
       if (!this.collision.isInsideAnyBuilding(x, z, 1.5)) {
         treePositions.push([x, z, 1.0]);
       }
@@ -1472,7 +1513,7 @@ export class WorldBuilder {
           const nz = dx / segLen;
           const tx = road.pts[i][0] + dx * t - nx * offset;
           const tz = road.pts[i][1] + dz * t - nz * offset;
-          if (Math.hypot(tx - 144.7, tz - 456.9) > 20 && !this.collision.isInsideAnyBuilding(tx, tz, 2.0)) {
+          if (Math.hypot(tx - 144.7, tz - 456.9) > 20 && !this.carrerVic.covers(tx, tz) && !this.collision.isInsideAnyBuilding(tx, tz, 2.0)) {
             treePositions.push([tx, tz, 0.92]);
           }
           d += spacing;
@@ -1542,7 +1583,8 @@ export class WorldBuilder {
           const nz = dx / segLen;
           const lx = pts[i][0] + dx * t + nx * offset;
           const lz = pts[i][1] + dz * t + nz * offset;
-          if (!this.collision.isInsideAnyBuilding(lx, lz, 0.9)) {
+          if (!this.collision.isInsideAnyBuilding(lx, lz, 0.9) &&
+              !this.carrerVic.onCarriageway(lx, lz, 0.35)) {
             lampPositions.push([lx, lz]);
           }
           d += spacing;
@@ -2237,15 +2279,45 @@ export class WorldBuilder {
     return geo;
   }
 
-  _polygonDrapedGeo(ring, yOffset) {
+  _polygonDrapedGeo(ring, yOffset, subdivision = 0) {
     if (!ring || ring.length < 3) return null;
     const shape = new THREE.Shape();
     shape.moveTo(ring[0][0], -ring[0][1]);
     for (let i = 1; i < ring.length; i++) shape.lineTo(ring[i][0], -ring[i][1]);
     shape.closePath();
 
-    const geo = new THREE.ShapeGeometry(shape);
+    let geo = new THREE.ShapeGeometry(shape);
     geo.rotateX(-Math.PI / 2);
+    if (subdivision > 0) {
+      const vertices = geo.attributes.position;
+      const faces = geo.index.array;
+      const positions = [], uv = [];
+      const midpoint = ([x, z], [u, v]) => [(x + u) / 2, (z + v) / 2];
+      const append = (a, b, c, depth) => {
+        if (depth === 0) {
+          for (const [x, z] of [a, b, c]) {
+            positions.push(x, 0, z);
+            uv.push(x, -z);
+          }
+          return;
+        }
+        const ab = midpoint(a, b), bc = midpoint(b, c), ca = midpoint(c, a);
+        append(a, ab, ca, depth - 1);
+        append(ab, b, bc, depth - 1);
+        append(ca, bc, c, depth - 1);
+        append(ab, bc, ca, depth - 1);
+      };
+      for (let i = 0; i < faces.length; i += 3) {
+        const points = [faces[i], faces[i + 1], faces[i + 2]].map(j => [vertices.getX(j), vertices.getZ(j)]);
+        append(...points, subdivision);
+      }
+      geo.dispose();
+      geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      // Geometry merging requires all plazas to use indexed buffers.
+      geo.setIndex(Array.from({ length: positions.length / 3 }, (_, i) => i));
+    }
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const vx = pos.getX(i);
@@ -2289,8 +2361,9 @@ export class WorldBuilder {
       // In the surveyed enclosure the road curves across a steep bank. Sample
       // both dimensions so the wider pavement cannot cut through the asphalt.
       const nearPadel = ax > 95 && ax < 295 && az > 295 && az < 490;
-      if (nearPadel || onHill(ax, az) || onHill(bx, bz)) {
-        const step = nearPadel ? 0.9 : hillBounds.step / 2;
+      const nearFerran = Math.hypot((ax + bx) / 2 - 62, (az + bz) / 2 + 77) < 27;
+      if (nearPadel || nearFerran || onHill(ax, az) || onHill(bx, bz)) {
+        const step = nearFerran ? 0.6 : nearPadel ? 0.9 : hillBounds.step / 2;
         const across = Math.ceil(width / step);
         const along = Math.ceil((len + 1.4) / step);
         for (let row = 0; row <= along; row++) {
@@ -2450,6 +2523,12 @@ export class WorldBuilder {
     }
     if (this.torretaFootball) {
       this.torretaFootball.setNightGlow(factor);
+    }
+    if (this.institutBonpreu) {
+      this.institutBonpreu.setNightGlow(factor);
+    }
+    if (this.ernestLluch) {
+      this.ernestLluch.setNightGlow(factor);
     }
   }
 

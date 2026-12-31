@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Apartment1o1aBuilder } from './Apartment1o1aBuilder.js';
 
 /**
  * High-detail 1:1 recreation of Passatge de Monturiol (connecting Carrer de Montserrat
@@ -44,6 +45,7 @@ export class MonturiolStreetBuilder {
     this.portalDoorWorldPos = null;
     this.bldgOrigin = null;
     this.portalX = -2.2;
+    this.apartment1o1a = null;
   }
 
   toWorld(s, e) {
@@ -132,10 +134,11 @@ export class MonturiolStreetBuilder {
     bldg.add(found);
 
     // Main 3-story olive-green stucco core mass CARVED HOLLOW around Portal Nº 9 & its 2-floor stairwell!
-    // Shaft bounds: x = portalX - 2.65 .. portalX + 2.65 (-4.85 .. +0.45), z = 0.0 .. 10.1, y = 0.0 .. 7.6
+    // Shaft bounds: x = portalX - 2.65 .. portalX + 3.55 (-4.85 .. +1.35), z = 0.0 .. 10.1, y = 0.0 .. 7.6
+    // Extra width on +X (+3.55) gives a generous 1.40m open landing at the foot of the 16-step staircase!
     const portalX = this.portalX;
     const shaftMinX = portalX - 2.65;
-    const shaftMaxX = portalX + 2.65;
+    const shaftMaxX = portalX + 3.55;
     const shaftDepth = 10.1;
     const shaftTopY = 7.6;
 
@@ -146,10 +149,17 @@ export class MonturiolStreetBuilder {
       m.receiveShadow = true;
       bldg.add(m);
     };
-    // North wing (-10.3 .. shaftMinX), South wing (shaftMaxX .. +10.3), Back wing (z = shaftDepth .. D), Top cap (y = shaftTopY .. H)
-    addShellBox(-L * 0.5, shaftMinX, 0, H, 0.1, D);
-    addShellBox(shaftMaxX, L * 0.5, 0, H, 0.1, D);
-    addShellBox(shaftMinX, shaftMaxX, 0, H, shaftDepth, D);
+    // North wing (-10.3 .. shaftMinX) & South wing (shaftMaxX .. +10.3):
+    // Keep front half full height (0..H), and carve 1st-floor rear volume (y = 4.12..7.40, z = 10.1..20.2) open for spacious Apartment 1º 1ª!
+    addShellBox(-L * 0.5, shaftMinX, 0, H, 0.1, 10.1);
+    addShellBox(-L * 0.5, shaftMinX, 0, 4.12, 10.1, D);
+    addShellBox(-L * 0.5, shaftMinX, 7.40, H, 10.1, D);
+    addShellBox(shaftMaxX, L * 0.5, 0, H, 0.1, 10.1);
+    addShellBox(shaftMaxX, L * 0.5, 0, 4.12, 10.1, D);
+    addShellBox(shaftMaxX, L * 0.5, 7.40, H, 10.1, D);
+    // Back wing behind stairwell: ground floor solid (0..4.12), 1st floor OPEN for spacious Apartment 1º 1ª, 2nd floor solid above (7.40..H)
+    addShellBox(shaftMinX, shaftMaxX, 0, 4.12, shaftDepth, D);
+    addShellBox(shaftMinX, shaftMaxX, 7.40, H, shaftDepth, D);
     addShellBox(shaftMinX, shaftMaxX, shaftTopY, H, 0.1, shaftDepth);
     // Front exterior wall around the open 1.84m x 2.38m Portal Nº 9 doorway!
     addShellBox(shaftMinX, shaftMaxX, 2.38, shaftTopY, 0.1, 0.34);
@@ -1102,20 +1112,24 @@ export class MonturiolStreetBuilder {
       g.add(rail, topRet);
     }
 
-    // --- D) ELEVATED MEZZANINE HALL + GREY METER CABINET + BACK SERVICE DOOR (z = 6.35 .. 8.35, y = 1.34) (Photos 9 & 10!) ---
-    addBox(4.85, 0.14, 3.65, 0, 1.27, 8.10, terrazzoFloorMat);
-    // Mezzanine ceiling slab / 1st floor underside (y = 4.10) over z = 6.35 .. 8.20 (leaving stairwell open at z = 8.20..9.8!)
-    addBox(4.85, 0.20, 1.90, 0, 4.12, 7.28, ceilingMat);
-    addBox(1.45, 0.20, 1.70, -1.72, 4.12, 9.00, ceilingMat); // 1st-floor top landing slab at x = -2.42 .. -1.00!
+    // --- D) ELEVATED MEZZANINE HALL + GREY METER CABINET + BACK SERVICE DOOR (z = 6.35 .. 9.85, y = 1.34) ---
+    // Extended to x = +3.45 so there is a wide 1.40m open entry landing at the foot of the 16-step staircase!
+    addBox(5.90, 0.14, 3.65, 0.50, 1.27, 8.10, terrazzoFloorMat);
+    // Mezzanine ceiling slab / 1st floor underside (y = 4.12) over z = 6.35 .. 8.20 + top landing at x = -2.42 .. -0.95!
+    addBox(5.90, 0.20, 1.90, 0.50, 4.12, 7.28, ceilingMat);
+    addBox(1.50, 0.20, 1.70, -1.68, 4.12, 9.00, ceilingMat);
 
-    // Outer stairwell shaft interior walls (full height y = 1.34 .. 7.55, lime-yellow upper + olive-sage skirting!)
-    // Back wall (z = 9.85), Left wall (x = +2.42), Right wall (x = -2.42), Front wall of 1st floor (z = 6.35)
-    addBox(4.92, 6.30, 0.10, 0, 4.45, 9.85, limeUpperMat);
-    addBox(0.10, 6.30, 3.60, 2.42, 4.45, 8.10, limeUpperMat);
+    // Outer stairwell shaft interior walls (full height y = 1.34 .. 7.55, lime-yellow!)
+    // Back wall (z = 9.85) CARVED OPEN at x = -2.36 .. -1.28, y = 4.24 .. 6.46 for the wider walkable 1º 1ª door!
+    addBox(5.96, 2.90, 0.10, 0.50, 2.79, 9.85, limeUpperMat);       // Back wall below 1st floor (1.34..4.24)
+    addBox(5.96, 1.14, 0.10, 0.50, 7.03, 9.85, limeUpperMat);       // Back wall header above 1º 1ª door (6.46..7.60)
+    addBox(0.14, 2.22, 0.10, -2.41, 5.35, 9.85, limeUpperMat);      // Right jamb of 1º 1ª door
+    addBox(4.76, 2.22, 0.10, 1.10, 5.35, 9.85, limeUpperMat);       // Left of 1º 1ª door (-1.28..+3.48)
+    addBox(0.10, 6.30, 3.60, 3.45, 4.45, 8.10, limeUpperMat);
     addBox(0.10, 6.30, 3.60, -2.42, 4.45, 8.10, limeUpperMat);
-    addBox(4.92, 3.45, 0.10, 0, 5.85, 6.35, limeUpperMat);
-    // Full stairwell ceiling at y = 7.45m
-    addBox(4.95, 0.14, 3.65, 0, 7.48, 8.10, ceilingMat);
+    addBox(5.96, 3.45, 0.10, 0.50, 5.85, 6.35, limeUpperMat);
+    // Full stairwell ceiling at y = 7.48m
+    addBox(5.98, 0.14, 3.65, 0.50, 7.48, 8.10, ceilingMat);
 
     // Grey wooden/metal utility meter cabinet on the right mezzanine wall (x = -2.30, z = 6.65..8.15, exact Photos 9 & 10!)
     addBox(0.16, 2.15, 1.50, -2.30, 2.45, 7.40, greyCabinetMat, true);
@@ -1124,19 +1138,19 @@ export class MonturiolStreetBuilder {
     addBox(0.08, 1.94, 0.74, -2.31, 2.34, 8.95, mat(0x4b3828, 0.75));
 
     // --- E) 16-STEP MAIN STAIRCASE + ICONIC LIME-YELLOW X-LATTICE RAILING & BLACK HANDRAIL (Photos 3, 8 & 10!) ---
-    // Climbs along back wall (z = 8.32 .. 9.75) from LEFT (x = +2.20, y = 1.34) to RIGHT (x = -1.90, y = 4.22)!
+    // Climbs along back wall (z = 8.32 .. 9.75) from LEFT (x = +2.05, y = 1.34) to RIGHT (x = -1.30, y = 4.22)!
+    // Leaves a 1.40m wide entry landing at x = +2.05..+3.45 AND a 1.12m deep top landing right in front of 1º 1ª & glass-block windows!
     const nSteps = 16;
-    const xStart = 2.20;
-    const xEnd = -1.90;
+    const xStart = 2.05;
+    const xEnd = -1.25;
     const stepW = (xStart - xEnd) / nSteps;
     const stepRise = (4.22 - 1.34) / nSteps;
     for (let i = 0; i < nSteps; i++) {
       const sx = xStart - (i + 0.5) * stepW;
       const sy = 1.34 + (i + 1) * stepRise;
-      // Terrazzo step tread + lime-yellow painted stair stringer beneath
       addBox(stepW + 0.04, 0.16, 1.46, sx, sy - 0.08, 9.04, stepTerrazzoMat, true);
     }
-    // Sloped lime-yellow stair stringer beam supporting the 16 steps (Photo 10!)
+    // Sloped lime-yellow stair stringer beam supporting the 16 steps
     {
       const strLen = Math.hypot(xStart - xEnd, 4.22 - 1.34);
       const strAng = Math.atan2(4.22 - 1.34, xStart - xEnd);
@@ -1202,76 +1216,53 @@ export class MonturiolStreetBuilder {
     buildYellowXLatticeRailing(xStart, 1.34, 8.32, xEnd, 4.22, 8.32);
 
     // --- F) 1ST FLOOR LANDING (PLANTA 1, y = 4.22m — exact Photos 2, 3 & 4!) ---
-    // Terrazzo floor top finish on 1st floor landing (gallery z = 6.38..8.22 + top of stairs x = -2.40..-1.00, z = 8.22..9.80)
-    addBox(4.78, 0.04, 1.86, 0, 4.22, 7.30, terrazzoFloorMat);
-    addBox(1.42, 0.04, 1.62, -1.70, 4.22, 9.00, terrazzoFloorMat);
+    // Terrazzo floor top finish on 1st floor landing (gallery z = 6.38..8.22 + top landing at x = -2.40..-1.10, z = 8.22..9.80)
+    addBox(5.82, 0.04, 1.86, 0.50, 4.22, 7.30, terrazzoFloorMat);
+    addBox(1.38, 0.04, 1.62, -1.72, 4.22, 9.00, terrazzoFloorMat);
     // Grey terrazzo skirting baseboard along the 1st-floor landing walls
-    addBox(4.78, 0.14, 0.04, 0, 4.29, 6.41, mat(0x9a9c95, 0.72));
+    addBox(5.82, 0.14, 0.04, 0.50, 4.29, 6.41, mat(0x9a9c95, 0.72));
     addBox(0.04, 0.14, 3.45, -2.35, 4.29, 8.10, mat(0x9a9c95, 0.72));
+    addBox(1.45, 0.14, 0.04, -1.70, 4.29, 9.79, mat(0x9a9c95, 0.72));
 
-    // Yellow X-lattice guardrail along the 1st-floor gallery edge overlooking the stairwell (x = -1.00 .. +2.25, z = 8.22)!
-    buildYellowXLatticeRailing(-1.00, 4.22, 8.22, 2.25, 4.22, 8.22);
+    // Yellow X-lattice guardrail along the 1st-floor gallery edge overlooking the stairwell (x = -1.25 .. +3.20, z = 8.22)!
+    buildYellowXLatticeRailing(-1.25, 4.22, 8.22, 3.20, 4.22, 8.22);
 
-    // 2nd-Floor visual stair flight continuing upward along the 1st-floor landing (Photo 3 foreground!)
-    buildYellowXLatticeRailing(2.20, 4.22, 8.46, -1.75, 7.10, 8.46);
-    for (let i = 0; i < 14; i++) {
-      const sx = 2.15 - (i + 0.5) * 0.27;
-      const sy = 4.22 + (i + 1) * 0.20;
-      addBox(0.28, 0.14, 1.15, sx, sy - 0.07, 9.18, stepTerrazzoMat);
-    }
+    // 1) FULL WALKABLE 1:1 INTERIOR OF USER'S HOME "1º 1ª" (auto-opening wood/white red-ribbon door at x = -1.82, z = 9.80!)
+    this.apartment1o1a = new Apartment1o1aBuilder(
+      g,
+      this.bldgOrigin,
+      px,
+      (s, e) => this.toWorld(s, e),
+      this.collision
+    );
+    this.apartment1o1a.build();
 
-    // 1) USER'S HOME DOOR: "1º 1ª" ON THE LEFT OF THE 1ST FLOOR LANDING (x = -0.95, z = 6.42 — exact Photos 2, 3 & 4!)
+    // 2) NEIGHBOR DOORS ALONG THE 1ST-FLOOR GALLERY WALL (z = 6.42 — exact Photo 3!)
     {
-      const d1 = new THREE.Group();
-      d1.position.set(-0.95, 4.24, 6.42);
-      // Olive-green painted door frame surround
-      const fL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.12, 0.10), oliveFrameMat);
-      fL.position.set(-0.48, 1.06, 0);
-      const fR = fL.clone();
-      fR.position.x = 0.48;
-      const fT = new THREE.Mesh(new THREE.BoxGeometry(1.07, 0.11, 0.10), oliveFrameMat);
-      fT.position.set(0, 2.12, 0);
-      // Warm honey-varnished wooden door leaf
-      const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.86, 2.06, 0.06), woodDoorMat);
-      leaf.position.set(0, 1.03, -0.01);
-      // Decorative red ribbon cross taped across the 1º 1ª door (exact Photos 2 & 4!)
-      const ribMat = mat(0xdc2626, 0.45);
-      const ribV = new THREE.Mesh(new THREE.BoxGeometry(0.065, 2.02, 0.015), ribMat);
-      ribV.position.set(0, 1.03, 0.026);
-      const ribH = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.065, 0.015), ribMat);
-      ribH.position.set(0, 1.12, 0.026);
-      // Dark center doorknob + brass peephole + subtle "1º 1ª" plaque
-      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 10), blackHandrailMat);
-      knob.position.set(0, 1.02, 0.055);
-      const peep = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.02, 8), mat(0x27272a, 0.3, { metalness: 0.8 }));
-      peep.rotation.x = Math.PI / 2;
-      peep.position.set(0, 1.56, 0.03);
-      // Patterned brown doormat ("felpudo") right in front of 1º 1ª (Photos 3 & 4!)
-      const matMesh = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.02, 0.44), mat(0x7c5333, 0.96));
-      matMesh.position.set(0, 0.01, 0.30);
-      d1.add(fL, fR, fT, leaf, ribV, ribH, knob, peep, matMesh);
-      g.add(d1);
-    }
-
-    // White light switch ("interruptor") between 1º 1ª and 1º 2ª (Photo 3!)
-    addBox(0.09, 0.09, 0.025, 0.02, 5.42, 6.42, whiteMat);
-
-    // 2) NEIGHBOR'S DOOR: "1º 2ª" RIGHT NEXT TO 1º 1ª (x = +0.92, z = 6.42 — exact Photo 3!)
-    {
-      const d2 = new THREE.Group();
-      d2.position.set(0.92, 4.24, 6.42);
-      const fL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.12, 0.10), oliveFrameMat);
-      fL.position.set(-0.48, 1.06, 0);
-      const fR = fL.clone();
-      fR.position.x = 0.48;
-      const fT = new THREE.Mesh(new THREE.BoxGeometry(1.07, 0.11, 0.10), oliveFrameMat);
-      fT.position.set(0, 2.12, 0);
-      const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.86, 2.06, 0.06), mat(0x7d4528, 0.55));
-      leaf.position.set(0, 1.03, -0.01);
-      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), steelMat);
-      knob.position.set(0, 1.02, 0.055);
-      d2.add(fL, fR, fT, leaf, knob);
-      g.add(d2);
+      for (const [dx, isDarkKnob, hasHalfMoon] of [[-0.65, true, true], [1.15, false, false]]) {
+        const dn = new THREE.Group();
+        dn.position.set(dx, 4.24, 6.42);
+        const fL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.12, 0.10), oliveFrameMat);
+        fL.position.set(-0.48, 1.06, 0);
+        const fR = fL.clone();
+        fR.position.x = 0.48;
+        const fT = new THREE.Mesh(new THREE.BoxGeometry(1.07, 0.11, 0.10), oliveFrameMat);
+        fT.position.set(0, 2.12, 0);
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.86, 2.06, 0.06), isDarkKnob ? woodDoorMat : mat(0x7d4528, 0.55));
+        leaf.position.set(0, 1.03, -0.01);
+        const knob = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), isDarkKnob ? blackHandrailMat : steelMat);
+        knob.position.set(0, 1.02, 0.055);
+        dn.add(fL, fR, fT, leaf, knob);
+        if (hasHalfMoon) {
+          const hm = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.02, 16, 1, false, 0, Math.PI), mat(0x7c5333, 0.96));
+          hm.rotation.y = -Math.PI / 2;
+          hm.position.set(0, 0.01, 0.10);
+          dn.add(hm);
+        }
+        g.add(dn);
+      }
+      // White light switch ("interruptor") between the two gallery doors (Photo 3!)
+      addBox(0.09, 0.09, 0.025, 0.25, 5.42, 6.42, whiteMat);
     }
 
     // 3) TWO TALL TRANSLUCENT GLASS-BLOCK WINDOWS ("PAVÉS DE VIDRIO") ON THE 1ST-FLOOR END WALL (x = -2.35 — Photo 4!)
@@ -1287,10 +1278,10 @@ export class MonturiolStreetBuilder {
       }
     }
 
-    // 4) RED FIRE EXTINGUISHER ("EXTINTOR ROJO") AT THE 1ST-FLOOR RAILING CORNER (x = -1.06, z = 8.10 — Photo 4 right!)
+    // 4) RED FIRE EXTINGUISHER ("EXTINTOR ROJO") AT THE 1ST-FLOOR RAILING CORNER (x = -1.28, z = 8.18 — Photo 4 right!)
     {
       const extG = new THREE.Group();
-      extG.position.set(-1.14, 5.05, 8.16);
+      extG.position.set(-1.32, 5.05, 8.18);
       const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.46, 12), mat(0xdc2626, 0.35, { metalness: 0.25 }));
       const head = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.08, 8), blackHandrailMat);
       head.position.y = 0.26;
@@ -1301,10 +1292,10 @@ export class MonturiolStreetBuilder {
     // 5) 1st-floor glowing round wall sconce + warm PointLight (Photo 3!)
     const f1Sconce = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.06, 16), sconceMat);
     f1Sconce.rotation.x = Math.PI / 2;
-    f1Sconce.position.set(0.02, 6.42, 6.42);
+    f1Sconce.position.set(0.25, 6.42, 6.42);
     g.add(f1Sconce);
-    const f1Light = new THREE.PointLight(0xfff6dd, 1.85, 11.0, 1.6);
-    f1Light.position.set(-0.2, 6.45, 7.6);
+    const f1Light = new THREE.PointLight(0xfff6dd, 1.9, 12.0, 1.5);
+    f1Light.position.set(-0.5, 6.45, 8.0);
     g.add(f1Light);
 
     // --- G) REPLACE SOLID CATASTRO COLLIDER 6802802DG3060S WITH PRECISION HOLLOW PORTAL WALL COLLIDERS! ---
@@ -1322,16 +1313,19 @@ export class MonturiolStreetBuilder {
           this.toWorld(s0, e1),
         ]);
       };
-      // Outer solid building wings leaving the interior portal & stairwell shaft 100% open & walkable!
-      addLocalRectCol('monturiol9_wing_n', -10.3, px - 2.38, 0.0, 20.2);
-      addLocalRectCol('monturiol9_wing_s', px + 2.38, 10.3, 0.0, 20.2);
-      addLocalRectCol('monturiol9_wing_back', px - 2.38, px + 2.38, 9.76, 20.2);
+      // Outer solid building wings leaving BOTH the stairwell shaft AND the expanded spacious 1º 1ª apartment & terrace 100% open & walkable!
+      addLocalRectCol('monturiol9_wing_n_front', -10.3, px - 2.38, 0.0, 9.85);
+      addLocalRectCol('monturiol9_wing_s_front', px + 3.40, 10.3, 0.0, 9.85);
+      addLocalRectCol('monturiol9_wing_s_far', px + 3.20, 10.3, 9.85, 20.2);
+      // Back wall of stairwell at lz = 9.76 split around the wider open 1º 1ª doorway (rx = -2.34 .. -1.30)!
+      addLocalRectCol('monturiol9_back_r', px - 2.44, px - 2.34, 9.65, 9.92);
+      addLocalRectCol('monturiol9_back_l', px - 1.30, px + 3.40, 9.65, 9.92);
       // Front facade wall flanking the 1.76m open portal doorway
       addLocalRectCol('monturiol9_front_n', px - 2.38, px - 0.88, -0.12, 0.30);
-      addLocalRectCol('monturiol9_front_s', px + 0.88, px + 2.38, -0.12, 0.30);
+      addLocalRectCol('monturiol9_front_s', px + 0.88, px + 3.40, -0.12, 0.30);
       // Inner vestibule walls (z = 0.30 .. 6.42)
       addLocalRectCol('monturiol9_vest_n', px - 2.38, px - 1.66, 0.30, 6.42);
-      addLocalRectCol('monturiol9_vest_s', px + 1.66, px + 2.38, 0.30, 6.42);
+      addLocalRectCol('monturiol9_vest_s', px + 1.66, px + 3.40, 0.30, 6.42);
     }
   }
 
@@ -1347,23 +1341,37 @@ export class MonturiolStreetBuilder {
   isInsidePortal(wx, wz) {
     const loc = this._worldToBldgLocal(wx, wz);
     if (!loc) return false;
-    return loc.rx >= -2.5 && loc.rx <= 2.5 && loc.lz >= 0.05 && loc.lz <= 9.85;
+    if (loc.rx >= -2.5 && loc.rx <= 3.5 && loc.lz >= 0.05 && loc.lz <= 9.85) return true;
+    // Keep indoor scale & tight camera inside Apartment 1º 1ª (except open outdoor terrace!)
+    const ax = loc.rx + 1.82;
+    const az = loc.lz - 9.80;
+    if (ax >= -12.10 && ax <= 4.70 && az >= 0.0 && az <= 19.35) {
+      const onTerrace = ax >= -6.85 && ax <= -0.75 && az >= 13.85 && az <= 19.35;
+      return !onTerrace;
+    }
+    return false;
   }
 
   /**
-   * Returns exact walkable interior floor/stair Y inside Portal Passatge Monturiol nº 9,
+   * Returns exact walkable interior floor/stair Y inside Portal Passatge Monturiol nº 9 AND Apartment 1º 1ª,
    * or null if the player is outside the building.
    */
   getInteriorFloorY(wx, wz, curY) {
     const loc = this._worldToBldgLocal(wx, wz);
     if (!loc) return null;
     const { rx, lz } = loc;
-    if (rx < -2.55 || rx > 2.55 || lz < -0.35 || lz > 9.9) return null;
     const baseY = this.bldgOrigin.baseY;
 
-    // 1) Main 16-step staircase flight (z = 8.20 .. 9.85, climbs from left rx=+2.20 to right rx=-1.90)
+    // 0) Walkable Apartment 1º 1ª & Outdoor Terrace (lz >= 9.75 when on 1st floor!)
+    if (this.apartment1o1a && this.apartment1o1a.isInsideApartment(rx, lz, curY)) {
+      return baseY + 4.24;
+    }
+
+    if (rx < -2.55 || rx > 3.55 || lz < -0.35 || lz > 9.9) return null;
+
+    // 1) Main 16-step staircase flight (z = 8.20 .. 9.85, climbs from rx=+2.05 to rx=-1.25; flat landings beyond!)
     if (lz >= 8.20) {
-      const t = Math.max(0, Math.min(1, (2.20 - rx) / 4.10));
+      const t = Math.max(0, Math.min(1, (2.05 - rx) / 3.30));
       return baseY + 1.34 + t * 2.88;
     }
     // 2) 1st-Floor Landing (Planta 1, 1º 1ª) vs Ground Mezzanine (z = 6.35 .. 8.20)
@@ -1380,22 +1388,26 @@ export class MonturiolStreetBuilder {
   }
 
   /**
-   * Smoothly swings the ornate iron portal door of nº 9 open when the player approaches!
+   * Smoothly swings the ornate iron portal door of nº 9 AND the 1º 1ª apartment doors open when the player approaches!
    */
   update(_time, playerPos) {
-    if (!this.portalDoorPivot || !this.portalDoorWorldPos) return;
-    let targetAngle = 0;
-    if (playerPos) {
-      const dist = Math.hypot(
-        playerPos.x - this.portalDoorWorldPos.x,
-        playerPos.z - this.portalDoorWorldPos.z
-      );
-      if (dist < 2.35 && Math.abs(playerPos.y - this.portalDoorWorldPos.y) < 1.6) {
-        targetAngle = -1.52; // swings ~87 deg smoothly inward (+Z) against the right lobby wall!
+    if (this.portalDoorPivot && this.portalDoorWorldPos) {
+      let targetAngle = 0;
+      if (playerPos) {
+        const dist = Math.hypot(
+          playerPos.x - this.portalDoorWorldPos.x,
+          playerPos.z - this.portalDoorWorldPos.z
+        );
+        if (dist < 2.35 && Math.abs(playerPos.y - this.portalDoorWorldPos.y) < 1.6) {
+          targetAngle = -1.52;
+        }
       }
+      this.portalDoorAngle += (targetAngle - this.portalDoorAngle) * 0.14;
+      this.portalDoorPivot.rotation.y = this.portalDoorAngle;
     }
-    this.portalDoorAngle += (targetAngle - this.portalDoorAngle) * 0.14;
-    this.portalDoorPivot.rotation.y = this.portalDoorAngle;
+    if (this.apartment1o1a) {
+      this.apartment1o1a.update(playerPos);
+    }
   }
 
   _createTerrazzoTexture(repX = 3, repY = 3) {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DECK_ROWS, DECK_Z_MAX, DECK_Z_MIN, deckEast, deckHeight, deckWest, northLanding } from './PlacaGranLayout.js';
 
 /**
  * High-detail 1:1 two-level recreation of Plaça Gran (Montmeló):
@@ -7,7 +8,7 @@ import * as THREE from 'three';
  *   tall dark-charcoal inverted-L streetlamps, clipped rectangular hedge planters + plane trees + benches,
  *   brick-pier & black iron railing parapet overlooking the sunken bowl, vine-covered wooden bus-stop pergola,
  *   angular grey concrete South balcony retaining wall + wide descending granite staircase, and North staircase.
- * - SUNKEN LOWER PLAZA (flush with Carrer de l'Escultor Josep Llimona at y = -3.15m):
+ * - SUNKEN LOWER PLAZA (opening onto Carrer de l'Escultor Josep Llimona):
  *   warm compacted sauló sandy ground, wood-fenced children's playground (slide tower + swings),
  *   white concrete ping-pong table, 2 towering rounded dark-green cypresses, shade trees, benches,
  *   park streetlamps, perpendicular parking row with 3D parked cars + no-parking sign, and east wire fence.
@@ -17,9 +18,7 @@ export class PlacaGranBuilder {
     this.scene = scene;
     this.terrain = terrainSystem;
     this.collision = collisionSystem;
-    this.floorY = terrainSystem && terrainSystem.placaGranFloor !== undefined
-      ? terrainSystem.placaGranFloor
-      : -3.15;
+    this.floorY = terrainSystem.placaGranFloor;
     this.lampBulbs = [];
   }
 
@@ -81,28 +80,17 @@ export class PlacaGranBuilder {
     // A) Continuous grey granite upper terrace deck hugging Avinguda de Pompeu Fabra's West curve
     //    and extending East to the brick-and-iron parapet & South angular concrete balcony!
     //    West curve xW(z) follows Pompeu Fabra east curb; East edge xE(z) follows the retaining wall!
-    const zSteps = 20;
-    const zMin = -28.0;
-    const zMax = 43.0;
+    const zSteps = DECK_ROWS;
+    const zMin = DECK_Z_MIN;
+    const zMax = DECK_Z_MAX;
     const pos = [], uvs = [], idx = [];
-    const xWestAt = (z) => {
-      if (z < -6) return 37.2 - (z + 28) * 0.22;
-      if (z < 12) return 32.4 - (z + 6) * 0.04;
-      return 31.7 + (z - 12) * 0.30;
-    };
-    const xEastAt = (z) => {
-      if (z < 12) return 50.0 - (12 - z) * 0.08;
-      if (z <= 24) return 50.0;
-      if (z <= 36) return 50.0 + (z - 24) * 1.05; // angular South balcony (Photo 3!)
-      return 62.6 - (z - 36) * 2.1; // tapers cleanly toward Carrer de l'Estació Vella
-    };
 
     for (let i = 0; i <= zSteps; i++) {
       const z = zMin + ((zMax - zMin) * i) / zSteps;
-      const xW = xWestAt(z);
-      const xE = xEastAt(z);
+      const xW = deckWest(z);
+      const xE = deckEast(z);
       // Sample deck height cleanly from the upper street side so it stays crisp and level across the balcony!
-      const yDeck = this._h(xW, z) + 0.22;
+      const yDeck = deckHeight(this.terrain, z);
       for (let j = 0; j <= 4; j++) {
         const x = xW + ((xE - xW) * j) / 4;
         pos.push(x, yDeck, z);
@@ -128,10 +116,37 @@ export class PlacaGranBuilder {
     deckMesh.receiveShadow = true;
     this.scene.add(deckMesh);
 
+    // Close the exposed bank beside the north steps with a paved landing and
+    // retaining faces down to the existing terrain.
+    const landingY = deckHeight(this.terrain, -32);
+    const outline = new THREE.Shape(northLanding.map(([x, z]) => new THREE.Vector2(x, -z)));
+    const landingGeo = new THREE.ShapeGeometry(outline);
+    landingGeo.rotateX(-Math.PI / 2);
+    const landing = new THREE.Mesh(landingGeo, upperDeckMat);
+    landing.position.y = landingY;
+    landing.receiveShadow = true;
+    this.scene.add(landing);
+
+    const faces = [];
+    for (let i = 1; i < northLanding.length - 1; i++) {
+      const [x0, z0] = northLanding[i];
+      const [x1, z1] = northLanding[i + 1];
+      const y0 = Math.min(landingY - 0.06, this._h(x0, z0) - 0.25);
+      const y1 = Math.min(landingY - 0.06, this._h(x1, z1) - 0.25);
+      faces.push(x0, y0, z0, x1, y1, z1, x1, landingY, z1,
+        x0, y0, z0, x1, landingY, z1, x0, landingY, z0);
+    }
+    const edgeGeo = new THREE.BufferGeometry();
+    edgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(faces, 3));
+    edgeGeo.computeVertexNormals();
+    const edge = new THREE.Mesh(edgeGeo, mat(0xa6a5a0, 0.9, { side: THREE.DoubleSide }));
+    edge.receiveShadow = true;
+    this.scene.add(edge);
+
     // B) Iconic Green-and-Yellow ONCE Kiosk on the upper terrace (exact Photo 1 center-left!)
     {
       const kx = 44.2, kz = 14.2;
-      const ky = this._h(xWestAt(kz), kz) + 0.22;
+      const ky = deckHeight(this.terrain, kz);
       const kiosk = new THREE.Group();
       kiosk.position.set(kx, ky, kz);
       kiosk.rotation.y = -0.18;
@@ -173,7 +188,7 @@ export class PlacaGranBuilder {
 
     // C) 4 Dark Granite Cube Bollards along the Pompeu Fabra curb in front of the ONCE kiosk (exact Photo 1!)
     for (const [cx, cz] of [[34.2, 6.2], [34.5, 10.6], [35.2, 15.0], [36.2, 19.4]]) {
-      const cy = this._h(xWestAt(cz), cz) + 0.22;
+      const cy = deckHeight(this.terrain, cz);
       const cube = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.54, 0.56), cubeMat);
       cube.position.set(cx, cy + 0.27, cz);
       cube.castShadow = true;
@@ -188,7 +203,7 @@ export class PlacaGranBuilder {
       [37.2, 22.5, -0.25],
       [41.2, 36.5, -0.35],
     ]) {
-      const ly = this._h(xWestAt(lz), lz) + 0.22;
+      const ly = deckHeight(this.terrain, lz);
       const lamp = new THREE.Group();
       lamp.position.set(lx, ly, lz);
       lamp.rotation.y = armDir;
@@ -205,7 +220,7 @@ export class PlacaGranBuilder {
 
     // E) Clipped Rectangular Green Hedge Planters + Lush Plane Trees + Wooden Benches (Photos 1, 2, 5!)
     const addUpperPlanterTree = (px, pz, withBench = true) => {
-      const py = this._h(xWestAt(pz), pz) + 0.22;
+      const py = deckHeight(this.terrain, pz);
       const g = new THREE.Group();
       g.position.set(px, py, pz);
       g.rotation.y = pz > 12 ? -0.28 : 0.08;
@@ -246,7 +261,7 @@ export class PlacaGranBuilder {
     // F) Iconic Bus Stop Shelter + Wooden Slatted Back + Lush Green Vine-Covered Pergola (exact Photo 2!)
     {
       const bx = 42.2, bz = 34.8;
-      const by = this._h(xWestAt(bz), bz) + 0.22;
+      const by = deckHeight(this.terrain, bz);
       const shelter = new THREE.Group();
       shelter.position.set(bx, by, bz);
       shelter.rotation.y = -0.32;
@@ -315,7 +330,7 @@ export class PlacaGranBuilder {
       const mx = (x0 + x1) * 0.5;
       const mz = (z0 + z1) * 0.5;
       // Sample upper deck Y on the West/terrace side
-      const yTop = Math.max(this._h(x0 - 3, z0), this._h(x1 - 3, z1)) + 0.24;
+      const yTop = Math.max(deckHeight(this.terrain, z0), deckHeight(this.terrain, z1));
       const totalH = (yTop - floorY) + parapetH;
 
       const g = new THREE.Group();
@@ -385,7 +400,7 @@ export class PlacaGranBuilder {
 
     // C) Wide Walkable Grey Granite South Staircase (descending from upper balcony (58.5, 32.5) down to (66.5, 36.5) — Photo 3!)
     {
-      const topY = this._h(55.0, 32.0) + 0.24;
+      const topY = deckHeight(this.terrain, 32.5);
       const botY = floorY + 0.06;
       const stairLen = 8.0;
       const stairW = 5.4;
@@ -415,7 +430,7 @@ export class PlacaGranBuilder {
 
     // D) Wide Walkable North Granite Staircase with Black Iron Handrails right beside 7505506 (exact Photo 2 center-left!)
     {
-      const topY = this._h(43.0, -27.5) + 0.22;
+      const topY = deckHeight(this.terrain, -26.5);
       const botY = floorY + 0.08;
       const stairLen = 8.5;
       const stairW = 5.8;
@@ -765,7 +780,7 @@ export class PlacaGranBuilder {
 
   // =========================================================================
   // 3B. FLAT ACCESS STREET FROM 5 CARRER DR. FERRAN STRAIGHT INTO PLAÇA GRAN (Photos 1 & 2!)
-  //     Completely level at floorY (-3.15m) between towers 7505507 & 7505508, with zebra crosswalk,
+  //     Level with the lower plaza between towers 7505507 & 7505508, with zebra crosswalk,
   //     parked cars on both sides, bollards at the park mouth, and recycling bins on Carrer Dr. Ferran!
   // =========================================================================
   _buildDrFerranFlatAccessStreet() {

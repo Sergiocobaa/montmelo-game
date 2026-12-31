@@ -7,6 +7,7 @@ import { VehicleSystem } from './game/VehicleSystem.js';
 import { Minimap } from './game/Minimap.js';
 import { Map3DController } from './game/Map3DController.js';
 import { TouchControls } from './game/TouchControls.js';
+import { campsaBuildingIds } from './game/landmarks/ErnestLluchPlazaBuilder.js';
 import { FootTrials } from './game/FootTrials.js';
 
 const touchDevice = window.matchMedia('(any-pointer: coarse)').matches;
@@ -91,7 +92,10 @@ async function init() {
 
     setProgress(0.12, 'Indexando relieve topográfico y colisiones...');
     const terrain = new TerrainSystem(worldData.elevation);
-    const collision = new CollisionSystem(worldData.buildings, worldData.meta.bounds);
+    const collision = new CollisionSystem(
+      worldData.buildings.filter(b => !campsaBuildingIds.has(b.id)),
+      worldData.meta.bounds
+    );
     const vehicles = new VehicleSystem(worldData, engine.scene, terrain, collision);
 
     const worldBuilder = new WorldBuilder(engine.scene, worldData, collision, terrain);
@@ -237,6 +241,56 @@ async function init() {
     pois.splice(
       1,
       0,
+      {
+        name: 'CAP · Pl. Ernest Lluch',
+        category: 'landmark',
+        x: 241.0,
+        z: -251.0,
+        spawnX: 205.0,
+        spawnZ: -222.0,
+        spawnYaw: -0.89,
+        desc: 'CAP Montmeló, parc infantil, Hotel + El Tapeo i gasolinera Campsa',
+      },
+      {
+        name: 'Gasolinera Campsa',
+        category: 'landmark',
+        x: 172.0,
+        z: -252.0,
+        spawnX: 181.2,
+        spawnZ: -217.8,
+        spawnYaw: 0.53,
+        desc: 'Campsa Express "millor preu" al costat de l\'Hotel Montmeló',
+      },
+      {
+        name: 'Carrer de Vic · Dr. Ferran',
+        category: 'landmark',
+        x: 65,
+        z: -81,
+        spawnX: 62,
+        spawnZ: -76,
+        spawnYaw: -2.57,
+        desc: 'Cruce de Pompeu Fabra y Doctor Ferran, hacia la Campsa',
+      },
+      {
+        name: 'Institut · Bonpreu',
+        category: 'landmark',
+        x: -608.5,
+        z: 103.3,
+        spawnX: -611.0,
+        spawnZ: 113.5,
+        spawnYaw: -0.58,
+        desc: '29 C/ Poeta Joan Maragall — Supermercat Bonpreu, pàrquing, pati i Institut Montmeló',
+      },
+      {
+        name: 'Institut (Mil·lenari)',
+        category: 'landmark',
+        x: -584.0,
+        z: 42.0,
+        spawnX: -608.0,
+        spawnZ: 34.0,
+        spawnYaw: -2.25,
+        desc: '22 Av. del Mil·lenari — façana principal de l\'Institut Montmeló',
+      },
       {
         name: 'La Torreta · Futbol',
         category: 'landmark',

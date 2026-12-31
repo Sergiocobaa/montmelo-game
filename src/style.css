@@ -340,7 +340,7 @@ body,
   backdrop-filter: blur(12px);
   border-radius: 12px;
   padding: 8px 13px;
-  max-width: 260px;
+  width: 260px;
 }
 
 .loc-dot {
@@ -354,6 +354,7 @@ body,
 
 .radar-loc-text {
   min-width: 0;
+  flex: 1;
 }
 
 .loc-street {
@@ -373,6 +374,18 @@ body,
   color: var(--text-muted);
   margin-top: 2px;
   white-space: nowrap;
+  overflow: hidden;
+}
+
+#hud-district {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+#hud-alt,
+#hud-speed {
+  flex-shrink: 0;
 }
 
 .dot-sep {

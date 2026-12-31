@@ -3,6 +3,7 @@ import { poolTerraceWeight, courtTerraceWeight, POOL_TERRACE_Y, COURT_TERRACE_Y 
 import { sampleSurvey } from './ElevationSurvey.js';
 import padelSurvey from './landmarks/padel-mdt2.json' with { type: 'json' };
 import hillSurvey from './turo-mdt2.json' with { type: 'json' };
+import centreSurvey from './centre-mdt2.json' with { type: 'json' };
 
 export const hillBounds = {
   minX: hillSurvey.x0, maxX: hillSurvey.x0 + (hillSurvey.cols - 1) * hillSurvey.step,
@@ -51,9 +52,10 @@ export class TerrainSystem {
 
     // Sunken lower bowl of Plaça Gran (sits ~2.0–2.6m below upper Rambla de Pompeu Fabra terrace,
     // while opening completely flush onto Carrer de l'Escultor Josep Llimona on the SE AND
-    // straight/level onto the Carrer Dr. Ferran access street on the NE at y = -3.15m!)
-    this.placaGranFloor = -3.15;
+    // The lower plaza floor is based on the MDT02 samples around the playground.
+    this.placaGranFloor = 78.95 - this.originAltitude;
     this.placaGranBounds = { minX: 28, maxX: 142, minZ: -74, maxZ: 56 };
+    this.civicCentreBounds = { minX: -44, maxX: 142, minZ: -74, maxZ: 56 };
 
     // Flat engineered terrace pad for Camp de Futbol Municipal de Montmeló (y = -4.85m),
     // sitting level with Carrer Folch i Torres on the NW and held ~4.5m ABOVE Vial de Ronda (-9.4m)
@@ -216,9 +218,8 @@ export class TerrainSystem {
    * Bilinear terrain height Y in meters at world (x, z).
    * Plaça de la Vila (0, 0) is at y = 0.0m.
    */
-  getHeightAt(x, z) {
+  getSurveyHeightAt(x, z) {
     if (!this.enabled) return 0;
-
     const u = Math.max(0, Math.min(this.cols - 1.0001, (x - this.minX) * this.invSpanX));
     const v = Math.max(0, Math.min(this.rows - 1.0001, (z - this.minZ) * this.invSpanZ));
     const c0 = Math.floor(u);
@@ -233,10 +234,19 @@ export class TerrainSystem {
     const h01 = this.heights[row1 + c0];
     const h11 = this.heights[row1 + c0 + 1];
 
-    const raw =
+    const coarse =
       (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
 
-    if (onHill(x, z)) return sampleSurvey(hillSurvey, x, z, raw, this.originAltitude);
+    const hill = onHill(x, z)
+      ? sampleSurvey(hillSurvey, x, z, coarse, this.originAltitude)
+      : coarse;
+    return sampleSurvey(centreSurvey, x, z, hill, this.originAltitude);
+  }
+
+  getHeightAt(x, z) {
+    if (!this.enabled) return 0;
+    const surveyed = this.getSurveyHeightAt(x, z);
+    const raw = this.vicStreetGrade ? this.vicStreetGrade(x, z, surveyed) : surveyed;
 
     // Smooth engineered level pad for the Estació de Montmeló concrete deck (la losa)
     // Removes satellite DEM roof/tree noise so Carrer Navarra, the West Plaza, the Station,

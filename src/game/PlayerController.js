@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DECK_Z_MAX, DECK_Z_MIN, deckEast, deckHeight, deckWest, onNorthLanding } from './landmarks/PlacaGranLayout.js';
 
 /**
  * 1:1 human-scale character controller (1.72m tall, eye height 1.62m).
@@ -322,8 +323,8 @@ export class PlayerController {
       const perp = -sdx * 0.447 + sdz * 0.894;
       if (along >= -0.5 && along <= 8.5 && Math.abs(perp) <= 3.0) {
         const t = Math.max(0, Math.min(1, along / 8.0));
-        const topY = this.terrain.getHeightAt(55.0, 32.0) + 0.24;
-        const botY = this.terrain.placaGranFloor + 0.16;
+        const topY = deckHeight(this.terrain, 32.5);
+        const botY = this.terrain.placaGranFloor + 0.08;
         return topY * (1 - t) + botY * t;
       }
     }
@@ -335,10 +336,15 @@ export class PlayerController {
       const perp = -sdx * 0.493 + sdz * 0.87;
       if (along >= -0.5 && along <= 9.0 && Math.abs(perp) <= 3.3) {
         const t = Math.max(0, Math.min(1, along / 8.5));
-        const topY = this.terrain.getHeightAt(43.0, -27.5) + 0.22;
-        const botY = this.terrain.placaGranFloor + 0.16;
+        const topY = deckHeight(this.terrain, -26.5);
+        const botY = this.terrain.placaGranFloor + 0.08;
         return topY * (1 - t) + botY * t;
       }
+    }
+
+    if (this.terrain && onNorthLanding(x, z)) return deckHeight(this.terrain, -32) + 0.02;
+    if (this.terrain && z >= DECK_Z_MIN && z <= DECK_Z_MAX && x >= deckWest(z) && x <= deckEast(z)) {
+      return deckHeight(this.terrain, z) + 0.02;
     }
 
     return base + 0.16;
@@ -386,11 +392,14 @@ export class PlayerController {
     // - Alt: 1.6 m/s (~5.8 km/h) true real-world 1:1 strolling pace
     // - Default: 4.5 m/s (~16 km/h) snappy town exploration walk
     // - Shift: 10.5 m/s (~38 km/h) fast sprint to cross Montmeló quickly
-    const targetSpeed = this.touchInput.sprint || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')
-      ? 10.5
+    const isSprinting = this.touchInput.sprint || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const inInteriorNow =
+      this.interiorProvider && this.interiorProvider.isInsidePortal(this.position.x, this.position.z);
+    const targetSpeed = isSprinting
+      ? inInteriorNow ? 4.6 : 10.5
       : this.keys.has('AltLeft') || this.keys.has('AltRight')
-        ? 1.6
-        : 4.5;
+        ? 1.5
+        : inInteriorNow ? 2.55 : 4.5;
 
     const sinY = Math.sin(this.yaw);
     const cosY = Math.cos(this.yaw);
@@ -414,10 +423,11 @@ export class PlayerController {
     this.velocity.x += (moveX - this.velocity.x) * blend;
     this.velocity.z += (moveZ - this.velocity.z) * blend;
 
-    // Proposed horizontal step + building wall-sliding collision
+    // Proposed horizontal step + building wall-sliding collision (slimmer indoor radius so doorways feel roomy!)
+    const effRadius = inInteriorNow ? 0.27 : this.radius;
     const nextX = this.position.x + this.velocity.x * dt;
     const nextZ = this.position.z + this.velocity.z * dt;
-    const resolved = this.collision.resolveCircle(nextX, nextZ, this.radius);
+    const resolved = this.collision.resolveCircle(nextX, nextZ, effRadius);
 
     if (this.vehicles?.blocksWalker(resolved.x, resolved.z, this.radius)) {
       resolved.x = this.position.x;
@@ -480,6 +490,11 @@ export class PlayerController {
       this.rightArm.rotation.x *= damp;
     }
 
+    const inInterior = this.interiorProvider && this.interiorProvider.isInsidePortal(this.position.x, this.position.z);
+    const targetScale = inInterior ? 0.82 : 1.0;
+    const curScale = this.avatar.scale.x + (targetScale - this.avatar.scale.x) * Math.min(1, dt * 10);
+    this.avatar.scale.setScalar(curScale);
+
     this.avatar.position.copy(this.position);
     this.avatar.rotation.y = this.charYaw;
     this.avatar.visible = this.cameraMode === 'third';
@@ -488,11 +503,12 @@ export class PlayerController {
     if (this.cameraMode === 'first') {
       const bob =
         this.currentSpeed > 0.4 && this.grounded
-          ? Math.sin(this.walkPhase * 2) * 0.045
+          ? Math.sin(this.walkPhase * 2) * (inInterior ? 0.028 : 0.045)
           : 0;
+      const eyeH = inInterior ? 1.44 : 1.64;
       this.camera.position.set(
         this.position.x,
-        this.position.y + 1.64 + bob,
+        this.position.y + eyeH + bob,
         this.position.z
       );
       const lookX = this.camera.position.x - Math.sin(this.yaw) * Math.cos(this.pitch) * 10;
@@ -502,20 +518,19 @@ export class PlayerController {
     } else {
       // 3rd-person orbit camera behind player with soft building collision pull-in
       const targetX = this.position.x;
-      const targetY = this.position.y + 1.55;
+      const targetY = this.position.y + (inInterior ? 1.26 : 1.55);
       const targetZ = this.position.z;
 
-      const inInterior = this.interiorProvider && this.interiorProvider.isInsidePortal(targetX, targetZ);
-      const dist = inInterior ? Math.min(this.thirdPersonDistance, 1.85) : this.thirdPersonDistance;
+      const dist = inInterior ? Math.min(this.thirdPersonDistance, 1.52) : this.thirdPersonDistance;
       const horizDist = Math.cos(-this.pitch) * dist;
-      const vertOffset = Math.sin(-this.pitch) * dist + (inInterior ? 0.35 : 0.65);
+      const vertOffset = Math.sin(-this.pitch) * dist + (inInterior ? 0.26 : 0.65);
 
       let camX = targetX + Math.sin(this.yaw) * horizDist;
       let camZ = targetZ + Math.cos(this.yaw) * horizDist;
       const camGround = this._groundY(camX, camZ);
-      let camY = Math.max(camGround + 0.65, targetY + vertOffset);
+      let camY = Math.max(camGround + 0.55, targetY + vertOffset);
       if (inInterior) {
-        camY = Math.min(camY, this.position.y + 2.38);
+        camY = Math.min(camY, this.position.y + 2.68);
       }
 
       // Step-check camera ray against buildings so camera never clips inside a wall
